@@ -1,4 +1,5 @@
 import { apiUrl } from "@/lib/api-url";
+import { signBackendRequest } from "@/lib/backend-request";
 
 /**
  * 백엔드 한 번 왕복에 허용할 최대 시간.
@@ -47,11 +48,16 @@ type FetchOptions = {
 
 export async function fetchApi<T>(path: string, options: FetchOptions = {}): Promise<T> {
   const { revalidate = REVALIDATE_SECONDS, timeoutMs = TIMEOUT_MS } = options;
+  const headers = signBackendRequest("GET", path);
+  if (process.env.NODE_ENV === "production" && !headers["x-trenddrop-ssr-signature"]) {
+    throw new ApiError("백엔드에 연결하지 못했습니다", 503);
+  }
 
   let response: Response;
 
   try {
     response = await fetch(apiUrl(path), {
+      headers,
       signal: AbortSignal.timeout(timeoutMs),
       next: { revalidate },
     });

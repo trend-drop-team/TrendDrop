@@ -1,28 +1,24 @@
 import { cookies } from "next/headers";
+import { cache } from "react";
 
-import { decodeSession } from "./auth.ts";
-import { isSessionRevoked } from "../services/session.service.ts";
-import { canViewDocs } from "../services/user.service.ts";
+import { apiUrl } from "../../lib/api-url.ts";
+import { signBackendRequest } from "../../lib/backend-request.ts";
 
-/**
- * getUserId()의 Server Component 버전. Route Handler는 Request를 직접 받지만
- * RootLayout·`/docs` 페이지 같은 Server Component는 Request가 없어 next/headers로 쿠키를 읽는다.
- * 서명·만료 검증 후 세션 폐기(#94) 여부까지 확인한다.
- */
-export async function getCurrentUserId(): Promise<number | null> {
+/** 권한 정본은 백엔드다. Next는 세션을 해독하거나 DB에 접근하지 않는다. */
+export const currentUserCanViewDocs = cache(async function currentUserCanViewDocs(): Promise<boolean> {
   const session = (await cookies()).get("td-session")?.value;
-  if (!session) return null;
-  const decoded = decodeSession(session);
-  if (!decoded) return null;
-  if (await isSessionRevoked(decoded.userId, decoded.issuedAt)) return null;
-  return decoded.userId;
-}
-
-/**
- * `/docs` 접근 가능 여부를 Server Component 하나에서 바로 물을 때 쓴다(#79).
- * `getCurrentUserId().then(canViewDocs)` 조합을 호출부(layout.tsx·app/docs/**)마다
- * 다시 쓰지 않도록 여기 한 곳에 모은다.
- */
-export async function currentUserCanViewDocs(): Promise<boolean> {
-  return canViewDocs(await getCurrentUserId());
-}
+  if (!session) return false;
+  const path = "/api/auth/permissions";
+  try {
+    const response = await fetch(apiUrl(path), {
+      headers: { ...signBackendRequest("GET", path), cookie: `td-session=${session}` },
+      cache: "no-store",
+      signal: AbortSignal.timeout(5_000),
+    });
+    if (!response.ok) return false;
+    const result = await response.json() as { data?: { canViewDocs?: unknown } };
+    return result.data?.canViewDocs === true;
+  } catch {
+    return false;
+  }
+});

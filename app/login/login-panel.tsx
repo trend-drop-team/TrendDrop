@@ -2,14 +2,12 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
+import { apiUrl } from "@/lib/api-url";
 
 type Provider = "kakao" | "google";
 
-const apiUrl = process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "");
-
 function getAuthUrl(provider: Provider) {
-  const configured = process.env[`NEXT_PUBLIC_${provider.toUpperCase()}_AUTH_URL`];
-  return configured || (apiUrl ? `${apiUrl}/api/auth/${provider}` : undefined);
+  return apiUrl(`/api/auth/${provider}`);
 }
 
 const noopSubscribe = () => () => undefined;
@@ -51,9 +49,7 @@ export default function LoginPanel() {
   const notice = message || (hasErrorParam ? "로그인에 실패했습니다. 잠시 후 다시 시도해 주세요." : "");
 
   useEffect(() => {
-    const apiUrl = process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "");
-    if (!apiUrl) return;
-    fetch(`${apiUrl}/api/auth/me`, { credentials: "include" })
+    fetch(apiUrl("/api/auth/me"), { credentials: "include", cache: "no-store" })
       .then((response) => { if (response.ok) router.replace("/"); })
       .catch(() => undefined);
   }, [router]);

@@ -31,6 +31,9 @@ jobs:
 
       - name: Build
         run: npm run build
+        env:
+          # 빌드에서 rewrite 목적지를 검증하기 위한 비밀값 없는 주소. 운영 배포 설정과 분리한다.
+          API_ORIGIN: http://127.0.0.1:4000
 
       - name: Verify migrations
         run: npm run verify:migrations

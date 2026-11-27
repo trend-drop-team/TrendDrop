@@ -93,6 +93,8 @@ export async function dbAddWatchlistItem(userId: number, keywordSlug: string): P
     .where(and(eq(watchlistItems.userId, userId), eq(watchlistItems.keywordId, keyword.id)))
     .limit(1);
 
+  // A concurrent delete can remove the conflicting row between INSERT and SELECT.
+  if (!existing) throw new NotFoundError("watchlist item changed; retry the request");
   return existing.id;
 }
 
