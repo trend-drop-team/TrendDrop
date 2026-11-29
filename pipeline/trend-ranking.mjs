@@ -20,8 +20,14 @@ const LINK_SYSTEM = `키워드의 표기·번역·약칭·별칭 중 정확히 �
 연결할 것이 없으면 groups:[]다.`;
 const LINK_SCHEMA = { type: "OBJECT", properties: { groups: { type: "ARRAY", items: { type: "ARRAY", items: { type: "INTEGER" } } } }, required: ["groups"] };
 
+const isXHashtag = (r) => r.site === "xtrends" && r.text.normalize("NFKC").trimStart().startsWith("#");
+
+/**
+ * 랭킹 대상 원문: X·유튜브·Google의 제목 행. `#`으로 시작하는 X 트렌드는 제외한다
+ * (근거는 PIPELINE.md "X 트렌드 목록의 성격").
+ */
 export function eligibleRows(rows) {
-  return rows.filter((r) => r.kind === "title" && ["xtrends", "youtube", "gtrends"].includes(r.site));
+  return rows.filter((r) => r.kind === "title" && ["xtrends", "youtube", "gtrends"].includes(r.site) && !isXHashtag(r));
 }
 
 /** 매 실행 한 요청만 보낸다. 초과분은 캐시하지 않아 다음 실행에서 이어 처리한다. */
