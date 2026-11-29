@@ -94,11 +94,18 @@ test("버린 그룹의 후보는 합쳐지지 않고 각자 점수를 받는다"
 });
 
 
-test("Google 1위는 X 1위의 절반이며 표시 이름은 해시태그를 제거한다", () => {
-  const rows = [row("xtrends", "#해시태그"), row("gtrends", "검색어")];
+test("Google 1위는 X 1위의 절반이며 추출된 이름의 해시태그 기호는 표시에서 뗀다", () => {
+  const rows = [row("xtrends", "X트렌드"), row("gtrends", "검색어"), row("youtube", "#챌린지", 1, 12, "ch1")];
   const ranked = scoreCandidates(candidatesOf(rows, cacheFor(rows)), [], { windowHours: 1 });
-  assert.deepEqual(ranked.map((c) => [c.term, c.score]), [["해시태그", 50], ["검색어", 25]]);
-  assert.equal(rows[0].text, "#해시태그");
+  assert.deepEqual(ranked.map((c) => [c.term, c.score]), [["X트렌드", 50], ["검색어", 25], ["챌린지", 10]]);
+});
+
+test("X 해시태그 트렌드는 후보에서 빠지고 원문은 바뀌지 않는다", () => {
+  const rows = [row("xtrends", "#운학이_생일", 1), row("xtrends", " #앞공백", 2), row("xtrends", "＃전각", 3),
+    row("xtrends", "산타 카리나", 4), row("xtrends", "카리나 #1", 5), row("gtrends", "#검색어", 1)];
+  const ranked = scoreCandidates(candidatesOf(rows, cacheFor(rows)), [], { windowHours: 1 });
+  assert.deepEqual(ranked.map((c) => c.term), ["산타 카리나", "카리나 #1", "검색어"]);
+  assert.equal(rows[0].text, "#운학이_생일");
 });
 
 test("추출과 연결 모두 Haiku를 기본 모델로 사용한다", async () => {
