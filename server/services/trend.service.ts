@@ -37,7 +37,7 @@ function tickerFrom(rows: TrendRow[]): TickerRow[] {
 }
 
 /** run별 원본 스냅샷을 랭킹·등락·스파크·티커까지 계산된 시점별 랭킹으로 조립한다. */
-function buildTimeline(runs: RunRow[], rows: SnapshotRow[], rowLimit: number): TimelineSnapshot[] {
+export function buildTimeline(runs: RunRow[], rows: SnapshotRow[], rowLimit: number): TimelineSnapshot[] {
   const byRun = new Map<number, SnapshotRow[]>();
   for (const row of rows) {
     const bucket = byRun.get(row.runId);
@@ -66,6 +66,7 @@ function buildTimeline(runs: RunRow[], rows: SnapshotRow[], rowLimit: number): T
       const reasons = parseReasons(row.reasons);
 
       return {
+        keywordId: row.keywordId,
         rank: row.rank ?? index + 1,
         keyword: row.term,
         slug: row.slug,
@@ -100,7 +101,7 @@ function buildTimeline(runs: RunRow[], rows: SnapshotRow[], rowLimit: number): T
 }
 
 /** 24시간 창의 run별 원본 스냅샷을 키워드별 평균 score로 재순위한 일간 집계로 조립한다. */
-function buildDailyRows(runs: RunRow[], rows: SnapshotRow[], rowLimit: number): TrendRow[] {
+export function buildDailyRows(runs: RunRow[], rows: SnapshotRow[], rowLimit: number): TrendRow[] {
   const latestRunId = runs[0].id;
   const aggregated = new Map<
     number,
@@ -142,6 +143,7 @@ function buildDailyRows(runs: RunRow[], rows: SnapshotRow[], rowLimit: number): 
     const reasons = parseReasons(row.reasons);
 
     return {
+      keywordId: row.keywordId,
       rank: index + 1,
       keyword: row.term,
       slug: row.slug,

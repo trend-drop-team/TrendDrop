@@ -23,3 +23,10 @@ test("DB 미설정 환경에서는 세션을 폐기된 것으로 보지 않는�
   assert.equal(process.env.DATABASE_URL, undefined, "이 테스트는 DATABASE_URL이 없는 환경을 전제로 한다");
   assert.equal(await isSessionRevoked(1, 0), false);
 });
+
+test("privileged revocation checks fail closed on missing DB or failed cutoff reads", async () => {
+  assert.equal(await isSessionRevoked(1, 0, { failClosed: true, databaseConfigured: () => false }), true);
+  const failedRead = async () => { throw new Error("cutoff unavailable"); };
+  assert.equal(await isSessionRevoked(1, 0, { failClosed: true, databaseConfigured: () => true, getMinIat: failedRead }), true);
+  assert.equal(await isSessionRevoked(1, 0, { databaseConfigured: () => true, getMinIat: failedRead }), false);
+});

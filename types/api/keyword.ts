@@ -1,4 +1,6 @@
 /** 3.3 GET /api/keywords/:slug */
+export type KeywordIdentity = { keywordId: number; slug: string };
+
 export type KeywordReason = {
   source: string;
   text: string;
@@ -22,6 +24,8 @@ export type KeywordTimelineEvent = {
 };
 
 export type KeywordDetail = {
+  /** Stable keyword identity; optional for compatibility with older API responses. */
+  keywordId?: number;
   rank: number;
   keyword: string;
   slug: string;

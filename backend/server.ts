@@ -6,7 +6,8 @@ import { isAllowedOrigin } from "../lib/allowed-origins.ts";
 import { MAX_KEYWORD_SLUG_LENGTH } from "../lib/watchlist-constraints.ts";
 import { getCategories } from "../server/services/category.service.ts";
 import { getHeatmap } from "../server/services/heatmap.service.ts";
-import { getKeywordDetail, getKeywordHistory } from "../server/services/keyword.service.ts";
+import { getKeywordDetail, getKeywordHistory, getKeywordDetailById, getKeywordHistoryById,
+  getKeywordIdentityById, getKeywordIdentityBySlug } from "../server/services/keyword.service.ts";
 import { resolveOAuthUser } from "../server/services/oauth-account.service.ts";
 import { dbGetUserById } from "../server/repositories/user.repository.ts";
 import { getTimeline, getTrends } from "../server/services/trend.service.ts";
@@ -17,6 +18,7 @@ import { getActiveUserId } from "../server/http/active-user.ts";
 import { createSession, SESSION_MAX_AGE } from "../server/http/auth.ts";
 import { isDbConfigured } from "../db/index.ts";
 import { isAdmin } from "../server/services/user.service.ts";
+import { getAdminOverview } from "../server/services/admin.service.ts";
 import { getDocList } from "../lib/docs.ts";
 import { configuredRateLimitStore, createRateLimiter, requestIp, type RateLimitStore } from "./rate-limit.ts";
 
@@ -107,6 +109,8 @@ function oauthCallbackUri(provider: string): string {
 const defaultDependencies = {
   getActiveUserId, isAdmin, isDbConfigured, getWatchlist, addWatchlistItem, removeWatchlistItem,
   dbGetUserById, getCategories, getTrends, getTimeline, getHeatmap, getKeywordDetail, getKeywordHistory,
+  getKeywordDetailById, getKeywordHistoryById, getAdminOverview,
+  getKeywordIdentityById, getKeywordIdentityBySlug,
 };
 export type BackendDependencies = typeof defaultDependencies & { rateLimitStore: RateLimitStore };
 
@@ -138,40 +142,43 @@ export function createApp(overrides: Partial<BackendDependencies> = {}) {
   const watchlistWriteLimiter = createRateLimiter(store, "write");
   const readLimiter = createRateLimiter(store, "read");
 
+  async function requireAdmin(request: Request, response: Response, next: NextFunction) {
+    try {
+      const userId = await dependencies.getActiveUserId(request, { failClosed: true });
+      if (userId === null) { response.status(401).json({ error: "login required" }); return; }
+      if (!(await dependencies.isAdmin(userId))) { response.status(403).json({ error: "forbidden" }); return; }
+      next();
+    } catch (error) { next(error); }
+  }
+
   app.get("/api/auth/permissions", async (request, response, next) => {
     try {
-      const userId = await dependencies.getActiveUserId(request);
+      const userId = await dependencies.getActiveUserId(request, { failClosed: true });
       if (userId === null) { response.status(401).json({ error: "not authenticated" }); return; }
       response.json({ data: { canViewDocs: await dependencies.isAdmin(userId) } });
     } catch (error) { next(error); }
   });
 
-  app.get("/api/docs", async (request, response, next) => {
-    try {
-      const userId = await dependencies.getActiveUserId(request);
-      if (userId === null) { response.status(401).json({ error: "login required" }); return; }
-      if (!(await dependencies.isAdmin(userId))) { response.status(403).json({ error: "forbidden" }); return; }
-      response.json({ data: getDocList() });
-    } catch (error) { next(error); }
+  app.get("/api/docs", requireAdmin, (_request, response) => {
+    response.json({ data: getDocList() });
+  });
+
+  app.get("/api/admin/overview", requireAdmin, readLimiter, async (_request, response, next) => {
+    try { response.json(await dependencies.getAdminOverview()); } catch (error) { next(error); }
   });
 
   // Deliberately authenticated: this is an operator observation, not a public health check.
-  app.get("/api/admin/runtime", async (request, response, next) => {
-    try {
-      const userId = await dependencies.getActiveUserId(request);
-      if (userId === null) { response.status(401).json({ error: "login required" }); return; }
-      if (!(await dependencies.isAdmin(userId))) { response.status(403).json({ error: "forbidden" }); return; }
-      response.json({ data: {
-        instanceId,
-        trustProxy: app.get("trust proxy"),
-        clientIpKey: requestIp(request),
-        requestIp: request.ip,
-        proxyChain: request.ips.slice(0, 16),
-        remoteAddress: request.socket.remoteAddress,
-        forwardedFor: request.get("x-forwarded-for")?.slice(0, 512) ?? null,
-        vercelForwardedFor: request.get("x-vercel-forwarded-for")?.slice(0, 512) ?? null,
-      } });
-    } catch (error) { next(error); }
+  app.get("/api/admin/runtime", requireAdmin, (request, response) => {
+    response.json({ data: {
+      instanceId,
+      trustProxy: app.get("trust proxy"),
+      clientIpKey: requestIp(request),
+      requestIp: request.ip,
+      proxyChain: request.ips.slice(0, 16),
+      remoteAddress: request.socket.remoteAddress,
+      forwardedFor: request.get("x-forwarded-for")?.slice(0, 512) ?? null,
+      vercelForwardedFor: request.get("x-vercel-forwarded-for")?.slice(0, 512) ?? null,
+    } });
   });
 
   app.get("/api/auth/me", async (request, response, next) => {
@@ -310,6 +317,45 @@ export function createApp(overrides: Partial<BackendDependencies> = {}) {
     } catch (error) { next(error); }
   });
 
+  function keywordId(request: Request, response: Response): number | null {
+    const raw = String(request.params.id);
+    const id = Number(raw);
+    if (!/^[1-9]\d*$/.test(raw) || !Number.isSafeInteger(id) || id > 2_147_483_647) {
+      response.status(400).json({ error: "invalid keyword id" });
+      return null;
+    }
+    return id;
+  }
+
+  // Keep legacy /:slug/history above this route: "id" remains a valid legacy slug.
+  app.get("/api/keywords/id/:id", readLimiter, async (request, response, next) => {
+    try {
+      const id = keywordId(request, response);
+      if (id !== null) response.json(await dependencies.getKeywordDetailById(id));
+    } catch (error) { next(error); }
+  });
+
+  app.get("/api/keywords/id/:id/history", readLimiter, async (request, response, next) => {
+    try {
+      const id = keywordId(request, response);
+      if (id === null) return;
+      const value = request.query.window;
+      response.json(await dependencies.getKeywordHistoryById(id,
+        parseWindowHours(typeof value === "string" ? value : null)));
+    } catch (error) { next(error); }
+  });
+
+  app.get("/api/keyword-identity/id/:id", readLimiter, async (request, response, next) => {
+    try {
+      const id = keywordId(request, response);
+      if (id !== null) response.json(await dependencies.getKeywordIdentityById(id));
+    } catch (error) { next(error); }
+  });
+
+  app.get("/api/keyword-identity/slug/:slug", readLimiter, async (request, response, next) => {
+    try { response.json(await dependencies.getKeywordIdentityBySlug(String(request.params.slug))); } catch (error) { next(error); }
+  });
+
   /** 로그인 여부를 확인하고, 아니면 401을 바로 써서 보낸다. 통과 시 userId를 돌려준다. */
   async function requireUserId(request: Request, response: Response): Promise<number | null> {
     const userId = await dependencies.getActiveUserId(request);
@@ -325,10 +371,18 @@ export function createApp(overrides: Partial<BackendDependencies> = {}) {
   }
 
   /** 3.6 GET /api/watchlist — 저장한 키워드 목록. */
-  app.get("/api/watchlist", async (request, response, next) => {
+  async function requireWatchlistUser(request: Request, response: Response, next: NextFunction) {
     try {
       const userId = await requireUserId(request, response);
       if (userId === null) return;
+      response.locals.authenticatedUserId = userId;
+      next();
+    } catch (error) { next(error); }
+  }
+
+  app.get("/api/watchlist", requireWatchlistUser, readLimiter, async (_request, response, next) => {
+    try {
+      const userId = response.locals.authenticatedUserId as number;
       if (!requireDbConfigured(response)) return;
       response.json(await dependencies.getWatchlist(userId));
     } catch (error) { next(error); }

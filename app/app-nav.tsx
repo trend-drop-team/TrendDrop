@@ -81,6 +81,7 @@ const NAV_ITEMS: NavItem[] = [
 
 /** 문서는 관리자만 본다(#79) — showDocsNav가 false면 탭바에서 아예 뺀다. */
 const DOCS_NAV_ITEM: NavItem = { href: "/docs", label: "문서", icon: DocsIcon };
+const ADMIN_NAV_ITEM: NavItem = { href: "/admin", label: "관리", icon: DocsIcon };
 
 function isActive(pathname: string, href: string): boolean {
   if (href === "/") return pathname === "/";
@@ -91,7 +92,7 @@ export default function AppNav({ showDocsNav }: { showDocsNav: boolean }) {
   const pathname = usePathname() ?? "/";
   const [user, setUser] = useState<{ name?: string | null; email: string } | null>(null);
   const [open, setOpen] = useState(false);
-  const navItems = showDocsNav ? [...NAV_ITEMS, DOCS_NAV_ITEM] : NAV_ITEMS;
+  const navItems = showDocsNav ? [...NAV_ITEMS, ADMIN_NAV_ITEM, DOCS_NAV_ITEM] : NAV_ITEMS;
 
   useEffect(() => {
     fetch(apiUrl("/api/auth/me"), { credentials: "include", cache: "no-store" })

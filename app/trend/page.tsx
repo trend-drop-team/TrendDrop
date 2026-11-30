@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 
 import { fetchApi } from "@/lib/api-client";
+import { trendPath } from "@/lib/keyword-url";
 import type { ApiResult } from "@/types/api/common";
 import type { TrendRow } from "@/types/api/trend";
 
@@ -18,5 +19,5 @@ export default async function TrendIndexPage() {
 
   if (!top) notFound();
 
-  redirect(`/trend/${encodeURIComponent(top.slug)}`);
+  redirect(trendPath(top.slug, top.keywordId));
 }

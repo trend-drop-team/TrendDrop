@@ -182,10 +182,18 @@ describe("HTTP rate-limit and proxy boundary", () => {
     const previous = { NODE_ENV: process.env.NODE_ENV, VERCEL: process.env.VERCEL,
       RATE_LIMIT_REDIS_REST_URL: process.env.RATE_LIMIT_REDIS_REST_URL,
       RATE_LIMIT_REDIS_REST_TOKEN: process.env.RATE_LIMIT_REDIS_REST_TOKEN,
+      KV_REST_API_URL: process.env.KV_REST_API_URL,
+      KV_REST_API_TOKEN: process.env.KV_REST_API_TOKEN,
+      UPSTASH_REDIS_REST_URL: process.env.UPSTASH_REDIS_REST_URL,
+      UPSTASH_REDIS_REST_TOKEN: process.env.UPSTASH_REDIS_REST_TOKEN,
       RATE_LIMIT_SINGLE_INSTANCE: process.env.RATE_LIMIT_SINGLE_INSTANCE };
     Object.assign(process.env, { NODE_ENV: "production", VERCEL: "1", RATE_LIMIT_SINGLE_INSTANCE: "1" });
     delete process.env.RATE_LIMIT_REDIS_REST_URL;
     delete process.env.RATE_LIMIT_REDIS_REST_TOKEN;
+    delete process.env.KV_REST_API_URL;
+    delete process.env.KV_REST_API_TOKEN;
+    delete process.env.UPSTASH_REDIS_REST_URL;
+    delete process.env.UPSTASH_REDIS_REST_TOKEN;
     try { await assert.rejects(configuredRateLimitStore().consume(input()), /required/); }
     finally {
       for (const [name, value] of Object.entries(previous)) {

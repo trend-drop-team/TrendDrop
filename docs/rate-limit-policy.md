@@ -4,6 +4,40 @@
 
 ## #155 — 비용과 임계값
 
+### 2026-12-01 무료 Redis 연결
+
+Upstash Marketplace `trenddrop-rate-limit`을 Free(도쿄 hnd1, 월50만 명령·250MB)로 생성하고 백엔드 `trenddrop-api`의 Production·Preview에 연결했다. Vercel에서 Free / Available / 연결 성공을 확인했다. 유료 옵션이나 Vercel Pro 전환은 하지 않았다. 자동 주입되는 `KV_REST_API_URL/TOKEN` 호환 처리를 추가하고 관련 테스트16개를 통과했다. 자원 연결은 완료했으나 이번 코드 배포와 운영 Redis 소비 실측은 아직이며, #52 사람 인증 리뷰 조건을 유지한다. 상세: [검토 기록](reviews/2026-12-01-free-redis.md).
+
+### 2026-11-30 운영 사용량 조회와 유료 전환 추정
+
+[Vercel Usage](https://vercel.com/bluehalu98s-projects/~/usage)의 All Projects 집계(화면 기간10/31 오전06:00~11/30 오전05:00, 현재 Hobby)에서 아래 수치를 직접 읽었다. 프론트 `trend-drop`과 API `trenddrop-api`가 포함되며 개발·preview·운영 사용이 섞인 값이다. 아직 배포하지 않은 이번 변경의 운영 측정값으로 해석하지 않는다. 새 부하를 발생시키지 않고 기존 집계만 조회했다.
+
+| 항목 | 실제 표시 사용량 |
+|---|---:|
+| 함수 호출 | 3,758회 |
+| CDN 요청 | 약9,000회 |
+| Fast Data Transfer | 78.69MB |
+| Fast Origin Transfer | 11.61MB |
+| Fluid 활성CPU | 7분 (API3분42초, 프론트3분18초) |
+| Fluid 메모리 | 0.58GB-hour (API0.22, 프론트0.36) |
+| 빌드CPU | 5시간24분 =324CPU분 |
+| ISR 읽기 | 75회 |
+| 함수 저장소 / 배포 저장소 | 3.92GB / 429.25MB |
+
+Pro 비용 추정은 배포 권한 좌석1개, 현재와 같은 사용량·빌드 패턴을 가정한다. [Pro 공식 요금](https://vercel.com/docs/plans/pro-plan)은 월$20 기본료에 배포좌석1개와 사용크레딧$20를 포함하고 추가 배포좌석은 월$20씩이다. 같은 팀의 프론트·API 두 프로젝트라고 기본료가 두 배가 되지는 않는다. 읽기 전용 Viewer는 무료다.
+
+서울 단가를 적용한 함수비용 예시는 `3758×0.60/1e6 + (7/60)×0.169 + 0.58×0.014 ≈ $0.0301`이다. 실제 실행리전 단가에 따라 달라진다. [빌드CPU 단가](https://vercel.com/docs/builds/managing-builds) $0.0035/CPU분으로 같은 빌드CPU 사용을 환산하면 `324×0.0035=$1.134`다. 이 둘은 사용크레딧 차감 전 예시 금액이며 기본료에 그대로 더하는 금액이 아니다. CDN 포함조건·저장소·리전·선택 머신/애드온은 전환 화면에서 확인한다. 현재 관측 규모에서는 추가 인프라 사용료 없이 기본료 약$20/월에 머물 가능성이 높다. 실제 청구 확약은 아니며 세금·환전·Neon·수집/LLM API·Redis 요금은 별도다.
+
+Redis는 아직 운영 연결 전이라 명령 수를 실측하지 못했다. [Upstash 요금](https://upstash.com/pricing/redis)은 Free 월50만 명령·250MB·전송10GB, PAYG는10만 명령당$0.20이다. [Lua 과금 규칙](https://upstash.com/docs/redis/overall/billing)은 EVAL1회와 내부 redis.call 각각을 합산한다. 현재 코드의 정상 허용 경로를 세면 일반 읽기 검사는11명령, burst가 없는 SSR/쓰기/OAuth 검사는8명령이다. 요청 한 번을 명령 한 번으로 계산하지 않는다.
+
+| 월 레이트리밋 검사 수(가정) | Redis 명령 추정 | PAYG 명령료(저장·전송 제외) |
+|---:|---:|---:|
+| 4,000회 | 32,000~44,000 | $0.064~0.088 |
+| 100,000회 | 800,000~1,100,000 | $1.60~2.20 |
+| 1,000,000회 | 8,000,000~11,000,000 | $16~22 |
+
+현재 함수 호출 규모를 월4,000회 검사로 놓은 가정은 Free 명령 한도보다 작다. 함수 호출 수와 Redis 검사 수는 같지 않으며, 향후 웹 프록시/본문 캐시/인증 흐름에 따라 비율이 바뀐다. Free 명령 한도의 단순 환산은 월약45,000~62,500회 검사다. CPU·메모리·전송 한도와 순간 사용량도 함께 확인한다. PAYG 표는 Free50만 명령을 차감한 금액이 아니라 별도 PAYG 플랜의 전체 명령료다. Vercel Marketplace 실제 제공 플랜과 옵션도 생성 전 확인한다.
+
 공식 [Pro 요금](https://vercel.com/pricing)은 월 $20 및 사용 크레딧 $20이다. [함수 요금](https://vercel.com/docs/functions/usage-and-pricing)은 Pro 호출 $0.60/백만 건이며 서울 icn1의 CPU $0.169/시간, 메모리 $0.014/GB-hour이다. 운영 대시보드의 현재 팀은 Hobby다. 이 문서의 Pro 비용은 요청에 따른 전환 시나리오이며 현재 청구액이 아니다. 실제 실행 리전·Pro 전환 후 CDN 청구 방식·크레딧 공유 사용량은 별도 확인한다.
 
 [Flat Rate CDN](https://vercel.com/docs/pricing/flat-rate-cdn)을 켠 Pro의 기본 용량은 월 CDN 요청 100만 건·전송 1TB다. 지속적으로 용량을 초과하면 다음 청구 주기 등급이 바뀔 수 있다. 기능 활성화·제외 프로젝트·레거시 종량제 여부를 먼저 확인해야 한다. 1TB가 모든 Pro 계정에 무조건 적용되는 무료 한도라고 가정하지 않는다. 종량제 계정은 선택 리전의 CDN 요청·전송 단가를 별도로 적용한다.
@@ -42,7 +76,9 @@ API 전송 = 방문수 × 20 × 25,000 bytes (웹 자산 제외)
 
 429에는 JSON 오류·`Retry-After`·`Cache-Control: private, no-store`를 보낸다. OAuth 콜백 10회/분과 워치리스트 쓰기 20회/분은 별도 보호다. #148의 429 화면 처리와 #156의 프론트 캐시 개선은 별도 과제다.
 
-F5의 HTML/RSC 요청 자체는 이 API 제한의 대상이 아니다. 공개 SSR 데이터가 60초 fetch 캐시에 적중하면 백엔드 호출도 발생하지 않는다. 따라서 API 제한만으로 F5 호출 비용이 사라진다고 주장하지 않는다. HTML 연타는 정상 페이지의 RSC·prefetch를 제외한 WAF document 요청 규칙을 preview/log 단계에서 검증하고 게시해야 한다. IP만으로 초당 5회라는 이유로 회사 전체를 차단하는 규칙은 이번에 채택하지 않았다. 운영 WAF 게시 전까지 이 보호는 미적용이다.
+2026-11-30 보강: 워치리스트 GET과 관리자 overview GET에도 인증 후 같은 읽기 제한을 적용한다. Cookie가 있는 개인 요청은 SSR 서비스 서명이 함께 있어도 사용자 예산을 우선하므로, 개인 조회가 서버 공용 예산으로 우회하지 않는다. 로그인·권한 확인·로그아웃·health는 읽기 차단에서 제외한다. 관리자·권한 확인은 세션 폐기 여부를 확인할 수 없을 때 접근을 거부한다.
+
+F5의 HTML/RSC 요청 자체는 이 API 제한의 대상이 아니다. 공개 본문 SSR 데이터는 60초 fetch 캐시에 적중하면 본문용 백엔드 호출이 생기지 않는다. 다만 ID/legacy 주소 사전 확인은 별도다. Next Proxy의 fetch에는 Data Cache 설정이 적용되지 않으므로, 경량 identity 조회 결과만 프로세스별로 60초·최대1,000개 보관하고 동시 요청을 합친다. 프로세스 시작·만료·미보관 키워드에는 경량 조회1회가 추가되며 권한·Cookie·오류는 캐시하지 않는다. 따라서 API 제한이나 본문 캐시만으로 F5 호출 비용이 사라진다고 주장하지 않는다. HTML 연타는 정상 페이지의 RSC·prefetch를 제외한 WAF document 요청 규칙을 preview/log 단계에서 검증하고 게시해야 한다. IP만으로 초당5회라는 이유로 회사 전체를 차단하는 규칙은 이번에 채택하지 않았다. 운영 WAF 게시 전까지 이 보호는 미적용이다.
 
 초 단위 제한은 예산의 최대 청구액을 보장하지 않는다. 429도 이미 함수에 들어오면 호출 비용이 발생한다. 함수 진입 전 차단에는 [Vercel WAF](https://vercel.com/docs/vercel-firewall/vercel-waf/usage-and-pricing)를 사용한다(허용 요청 백만 건당 시작가 $0.50, 리전 확인 필요). 방화벽이 차단한 요청은 CDN 요청·FDT 과금에서 제외된다. 이번 로컬 변경으로 WAF 규칙이 게시되지는 않는다.
 
@@ -76,6 +112,8 @@ OAuth callback은 허용된 명시적 공개 웹 origin을 사용한다. 공격�
 
 메모리 저장소는 개발/테스트용이며 운영 Vercel에서 Redis가 없으면 보호 읽기를 503으로 닫는다. Redis 장애도 503과 Retry-After로 처리한다. 공유 저장소 없는 배포를 허용 완료로 오인하지 않는다. REST Redis의 토큰·TLS URL을 백엔드에 설정하고 두 인스턴스가 같은 namespace를 사용해야 한다.
 
+Redis 환경 변수는 `RATE_LIMIT_REDIS_REST_URL/TOKEN` → `KV_REST_API_URL/TOKEN` → `UPSTASH_REDIS_REST_URL/TOKEN` 순서로 처음 설정된 쌍을 사용한다. [Vercel Marketplace Upstash](https://vercel.com/marketplace/upstash/upstash-kv)의 기본 `KV_REST_API_URL/TOKEN`을 이름 변경 없이 지원한다. 선택된 쌍의 URL·token이 불완전하거나 빈 값/잘못된 TLS URL이면 503으로 닫으며, 다른 쌍의 값을 섞거나 하위 쌍·개발 메모리로 대체하지 않는다. 사용하지 않는 상위 쌍은 빈 값 대신 제거하거나 주석 처리한다. 토큰과 URL은 백엔드 서버 전용이며 응답·로그에 노출하지 않는다.
+
 [Vercel 헤더 문서](https://vercel.com/docs/headers/request-headers)는 플랫폼이 X-Forwarded-For를 덮어쓰며 x-vercel-forwarded-for도 제공한다고 명시한다. 이는 로컬/Render에 임의로 온 동명 헤더를 신뢰할 근거가 아니다. [Express 프록시 문서](https://expressjs.com/en/guide/behind-proxies/)에 따라 프록시 수와 접근 경로를 실측해야 한다. 로컬 직접 연결은 전달 헤더를 신뢰하지 않는다.
 
 운영자 실측 절차:
@@ -95,4 +133,12 @@ OAuth callback은 허용된 명시적 공개 웹 origin을 사용한다. 공격�
 - [ ] 백엔드 배포 후 프론트 배포, 로그인 검증 후 **프론트 Vercel 프로젝트에서만** DATABASE_URL·AUTH_SESSION_SECRET·OAuth secret 제거. API 프로젝트의 DB/인증 비밀키는 유지.
 - [ ] #118 인스턴스/프록시 실측 결과 첨부, #155 비용 가정에 실제 Usage 대입. #145와 연결.
 
-2026-11-27 후속 사용자 요청에 따라 새 브랜치에서 로컬 커밋한다. 푸시·병합·배포와 운영 환경 변수 변경은 실행하지 않는다. #144 관리자 기능과 #139 상세 영구 주소는 기존 별도 과제로 유지한다.
+2026-11-27 후속 사용자 요청에 따라 새 브랜치에서 로컬 커밋했다. 2026-11-30 #144 관리자 화면과 #139 영구 ID 주소의 남은 구현은 [후속 플랜](plans/remaining-issues.md)에서 진행한다. 푸시·병합·배포와 운영 환경 변수 변경은 사람 리뷰 및 운영 선행 조건을 충족한 뒤 진행한다.
+
+## 2026-11-30 실제 로컬 저장소 검증
+
+운영 데이터와 분리한 일회용 Redis 7에서 실제 `RATE_LIMIT_LUA`를 실행했다. 두 REST adapter 클라이언트가 같은 Redis 카운터를 사용했고, 11번째 동일 요청의 60초 차단, 다른 경로에서도 같은 차단 유지, 다른 주체 분리, 분당 한도를 확인했다. 실제 61초를 기다린 뒤 cooldown과 분 윈도우가 만료되어 다시 허용되는 것도 확인했다. 전송 계층만 docker Redis CLI로 연결했으며 Lua 자체를 메모리 구현으로 대체하지 않았다. 이 검증은 운영 Redis 연결이나 실제 Vercel 인스턴스 수 측정을 대신하지 않는다.
+
+같은 날 별도 PostgreSQL 16에서 기존 SQL 마이그레이션 6개와 가짜 데이터를 적용했다. ID 조회의 이름 변경 내성, 숫자 legacy slug, 스냅샷 없는 키워드 identity404, 실제 관리자 통계·권한·no-store, 실제 DB cutoff 갱신 후 관리자·permissions·docs 세션 거부를 검증했다. 관리자 지정·해제 SQL의 마지막 관리자 보호와 없는 사용자 rollback도 별도 일회용 DB에서 실행했다.
+
+F5 WAF 검토안: 프론트 프로젝트의 `GET` + `Sec-Fetch-Dest: document` 요청에만 IP당 10초 100회, 초과429를 적용한다. `/api/*`, RSC, prefetch를 제외하고, 공유망 피해를 피하기 위해 IP 전체에 지속1분 차단을 붙이지 않는다. 2026-11-30 운영 화면에서 기존 custom rule은 없었으며 이 안은 아직 게시하지 않았다. Hobby는 최소10초 윈도우·프로젝트당1개 제한 규칙을 지원한다([공식 제한](https://vercel.com/docs/vercel-firewall/vercel-waf/rate-limiting)). 초당5회만으로 모든 익명 IP를 차단하는 정책은 채택하지 않았다.

@@ -5,8 +5,9 @@ import { useEffect, useState } from "react";
 
 import { COMMAND_OPEN_EVENT } from "./command-palette";
 import { apiUrl } from "@/lib/api-url";
+import { trendPath } from "@/lib/keyword-url";
 
-type Chip = { keyword: string; slug: string };
+type Chip = { keyword: string; slug: string; keywordId?: number };
 
 const CHIP_COUNT = 8;
 
@@ -24,7 +25,7 @@ export default function StageAside() {
     fetch(apiUrl(`/api/trends?limit=${CHIP_COUNT}`), { signal: controller.signal })
       .then((response) => (response.ok ? (response.json() as Promise<{ data: Chip[] }>) : null))
       .then((payload) => {
-        if (payload?.data) setChips(payload.data.slice(0, CHIP_COUNT).map(({ keyword, slug }) => ({ keyword, slug })));
+        if (payload?.data) setChips(payload.data.slice(0, CHIP_COUNT).map(({ keyword, slug, keywordId }) => ({ keyword, slug, keywordId })));
       })
       .catch(() => {
         // 키워드를 못 받아도 패널은 로고·검색만으로 충분하다.
@@ -62,7 +63,7 @@ export default function StageAside() {
           <ul className="stage-chips">
             {chips.map((chip, index) => (
               <li key={chip.slug}>
-                <Link href={`/trend/${encodeURIComponent(chip.slug)}`} className="stage-chip">
+                <Link href={trendPath(chip.slug, chip.keywordId)} className="stage-chip">
                   <span className="stage-chip-rank">{index + 1}</span>
                   {chip.keyword}
                 </Link>

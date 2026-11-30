@@ -122,9 +122,23 @@ export class RedisRateLimitStore implements RateLimitStore {
 }
 
 export function configuredRateLimitStore(): RateLimitStore {
-  const url = process.env.RATE_LIMIT_REDIS_REST_URL;
-  const token = process.env.RATE_LIMIT_REDIS_REST_TOKEN;
-  if (url && token) return new RedisRateLimitStore(url, token);
+  const pairs = [
+    ["RATE_LIMIT_REDIS_REST_URL", "RATE_LIMIT_REDIS_REST_TOKEN"],
+    ["KV_REST_API_URL", "KV_REST_API_TOKEN"],
+    ["UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN"],
+  ] as const;
+  for (const [urlName, tokenName] of pairs) {
+    const url = process.env[urlName];
+    const token = process.env[tokenName];
+    if (url === undefined && token === undefined) continue;
+    // The first configured pair owns both values. Never mix credentials, skip a partial pair,
+    // or turn a malformed Redis configuration into a development memory fallback.
+    if (!url || !token || url !== url.trim() || /\s/.test(token)) {
+      return { async consume() { throw new Error("invalid rate limit store configuration"); } };
+    }
+    try { return new RedisRateLimitStore(url, token); }
+    catch { return { async consume() { throw new Error("invalid rate limit store configuration"); } }; }
+  }
   if (process.env.NODE_ENV === "development" || process.env.NODE_ENV === "test" ||
       (process.env.RATE_LIMIT_SINGLE_INSTANCE === "1" && !process.env.VERCEL)) return new MemoryRateLimitStore();
   return { async consume() { throw new Error("shared rate limit store is required"); } };
@@ -149,7 +163,7 @@ export function createRateLimiter(store: RateLimitStore, kind: "read" | "write" 
     try {
       // A verified session is only a quota identity here, never an authorization decision.
       const userId = getUserId(request);
-      const serverRequest = kind === "read" && verifyBackendRequest(request.method, request.originalUrl, request.headers);
+      const serverRequest = kind === "read" && userId === null && verifyBackendRequest(request.method, request.originalUrl, request.headers);
       const identity = serverRequest ? "server" : userId !== null ? `user:${userId}` : `ip:${requestIp(request)}`;
       const minuteLimit = kind === "oauth" ? RATE_POLICY.oauthPerMinute : kind === "write" ? RATE_POLICY.writesPerMinute :
         serverRequest ? RATE_POLICY.serverPerMinute : userId !== null ? RATE_POLICY.userPerMinute : RATE_POLICY.anonymousIpPerMinute;
