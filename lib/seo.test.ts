@@ -68,6 +68,7 @@ test("serializeJsonLd: 수집 텍스트의 </script>가 태그를 탈출하지 �
 
 test("trendPath: 한글·특수문자 slug를 사이트맵과 같은 방식으로 인코딩", () => {
   assert.equal(trendPath("a b/c"), "/trend/a%20b%2Fc");
+  assert.equal(trendPath("renamed", 123), "/trend/id/123");
 });
 
 test("trendListJsonLd: 순위순 상위 N개만, 위치는 1부터, URL은 상세로", () => {
@@ -85,6 +86,13 @@ test("trendListJsonLd: 입력 배열을 바꾸지 않는다", () => {
   const rows = [row(2, "b"), row(1, "a")];
   trendListJsonLd(BASE, rows);
   assert.deepEqual(rows.map((r) => r.rank), [2, 1]);
+});
+
+test("목록·상세 구조화 데이터는 이름이나 slug가 바뀌어도 같은ID 정본을 가리킨다", () => {
+  const list = trendListJsonLd(BASE, [{ ...row(1, "new name", "new-slug"), keywordId: 42 }]) as { itemListElement: { url: string }[] };
+  const [article] = trendDetailJsonLd(BASE, detail({ keywordId: 42, slug: "another-slug" }));
+  assert.equal(list.itemListElement[0]!.url, `${BASE}/trend/id/42`);
+  assert.equal(article!.url, `${BASE}/trend/id/42`);
 });
 
 test("trendDetailJsonLd: Article + BreadcrumbList, 요약이 비면 사실로 대체", () => {

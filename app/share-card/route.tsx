@@ -1,6 +1,7 @@
 import { ImageResponse } from "next/og";
 
-import { fetchApi } from "@/lib/api-client";
+import { fetchApi, ApiNotFoundError } from "@/lib/api-client";
+import { keywordApiPath, validKeywordId } from "@/lib/keyword-url";
 import { loadOgFonts, ogFontOption } from "@/lib/og-font";
 import type { ApiResult } from "@/types/api/common";
 import type { KeywordDetail } from "@/types/api/keyword";
@@ -23,12 +24,12 @@ export const dynamic = "force-dynamic";
 const TOP_N = 5;
 
 function isNotFound(error: unknown): boolean {
-  return error instanceof Error && error.name === "NotFoundError";
+  return error instanceof ApiNotFoundError;
 }
 
-async function keywordCard(slug: string) {
+async function keywordCard(slug: string, keywordId?: number) {
   const result = await fetchApi<ApiResult<KeywordDetail>>(
-    `/api/keywords/${encodeURIComponent(slug)}`,
+    keywordApiPath(slug, keywordId),
   );
   const detail = result.data;
 
@@ -60,11 +61,14 @@ async function topFiveCard() {
 }
 
 export async function GET(request: Request) {
-  const slug = new URL(request.url).searchParams.get("slug");
+  const query = new URL(request.url).searchParams;
+  const slug = query.get("slug");
+  const id = query.get("keywordId");
+  if (id !== null && (!/^[1-9]\d*$/.test(id) || !validKeywordId(Number(id)))) return new Response("invalid keyword id", { status: 400 });
 
   let card;
   try {
-    card = slug ? await keywordCard(slug) : await topFiveCard();
+    card = id !== null ? await keywordCard("", Number(id)) : slug ? await keywordCard(slug) : await topFiveCard();
   } catch (error) {
     // 없는 키워드는 404로 알린다. 그 밖의 오류(백엔드 장애 등)는 그대로 올려 로그에 남긴다.
     if (isNotFound(error)) return new Response("keyword not found", { status: 404 });

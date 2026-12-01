@@ -74,6 +74,7 @@ export default async function ExplorePage() {
   const keywords = (timelineResult.data.at(-1)?.rows ?? []).map((row) => ({
     keyword: row.keyword,
     slug: row.slug,
+      keywordId: row.keywordId,
     category: row.category,
     rank: row.rank,
   }));

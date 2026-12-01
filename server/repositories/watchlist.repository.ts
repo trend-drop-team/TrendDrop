@@ -59,6 +59,7 @@ export async function dbWatchlist(userId: number): Promise<WatchlistRow[]> {
 
   return items.map((item) => ({
     id: item.id,
+    keywordId: item.keywordId,
     keyword: item.term,
     slug: item.slug,
     category: item.category ?? "기타",
@@ -67,9 +68,11 @@ export async function dbWatchlist(userId: number): Promise<WatchlistRow[]> {
   }));
 }
 
-export async function dbAddWatchlistItem(userId: number, keywordSlug: string): Promise<number> {
-  const db = getDb();
-
+export async function dbAddWatchlistItem(
+  userId: number,
+  keywordSlug: string,
+  db: Pick<ReturnType<typeof getDb>, "select" | "insert"> = getDb(),
+): Promise<number> {
   const [keyword] = await db
     .select({ id: keywordsTable.id })
     .from(keywordsTable)
@@ -93,6 +96,8 @@ export async function dbAddWatchlistItem(userId: number, keywordSlug: string): P
     .where(and(eq(watchlistItems.userId, userId), eq(watchlistItems.keywordId, keyword.id)))
     .limit(1);
 
+  // A concurrent delete can remove the conflicting row between INSERT and SELECT.
+  if (!existing) throw new NotFoundError("watchlist item changed; retry the request");
   return existing.id;
 }
 

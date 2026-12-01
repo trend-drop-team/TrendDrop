@@ -1,10 +1,13 @@
 import { isDbConfigured } from "../../db/index.ts";
 import { requireDbUnlessMockAllowed } from "../../lib/env.ts";
 import { axisLabels, kstHourKey, nowIso, relativeTime } from "../../lib/utils/date.ts";
-import { mockHistory, mockKeywordDetail } from "../../mocks/trends/repository.ts";
+import { mockHistory, mockKeywordDetail, mockKeywordDetailById } from "../../mocks/trends/repository.ts";
 import { NotFoundError } from "../http/not-found.ts";
 import {
   dbFindKeywordBySlug,
+  dbFindKeywordById,
+  dbKeywordIdentityById,
+  dbKeywordIdentityBySlug,
   dbHistoryIngredients,
   dbKeywordContents,
   dbKeywordRelatedTerms,
@@ -12,24 +15,70 @@ import {
 } from "../repositories/keyword.repository.ts";
 import { parseReasons } from "../repositories/shared.ts";
 import type { ApiResult } from "../../types/api/common.ts";
-import type { HistoryPoint, KeywordDetail } from "../../types/api/keyword.ts";
+import type { HistoryPoint, KeywordDetail, KeywordIdentity } from "../../types/api/keyword.ts";
 
-/** 3.3 GET /api/keywords/:slug — 없는 slug면 NotFoundError(404). */
-export async function getKeywordDetail(slug: string): Promise<ApiResult<KeywordDetail>> {
-  requireDbUnlessMockAllowed();
+const defaultDependencies = {
+  isDbConfigured, requireDbUnlessMockAllowed, dbFindKeywordBySlug, dbFindKeywordById,
+  dbHistoryIngredients, dbKeywordContents, dbKeywordRelatedTerms, dbKeywordSnapshotHistory,
+};
+export type KeywordDependencies = typeof defaultDependencies;
+type Selector = { slug: string } | { id: number };
 
-  if (!isDbConfigured()) {
-    const detail = mockKeywordDetail(slug);
-    if (!detail) throw new NotFoundError(`keyword not found: ${slug}`);
+function findKeyword(selector: Selector, dependencies: KeywordDependencies) {
+  return "id" in selector ? dependencies.dbFindKeywordById(selector.id) : dependencies.dbFindKeywordBySlug(selector.slug);
+}
+
+function findMockDetail(selector: Selector) {
+  return "id" in selector ? mockKeywordDetailById(selector.id) : mockKeywordDetail(selector.slug);
+}
+
+const identityDependencies = { isDbConfigured, requireDbUnlessMockAllowed, dbKeywordIdentityById, dbKeywordIdentityBySlug };
+type IdentityDependencies = typeof identityDependencies;
+
+export function getKeywordIdentityById(id: number, dependencies: IdentityDependencies = identityDependencies): Promise<ApiResult<KeywordIdentity>> {
+  return readKeywordIdentity({ id }, dependencies);
+}
+
+export function getKeywordIdentityBySlug(slug: string, dependencies: IdentityDependencies = identityDependencies): Promise<ApiResult<KeywordIdentity>> {
+  return readKeywordIdentity({ slug }, dependencies);
+}
+
+async function readKeywordIdentity(selector: Selector, dependencies: IdentityDependencies): Promise<ApiResult<KeywordIdentity>> {
+  dependencies.requireDbUnlessMockAllowed();
+  if (!dependencies.isDbConfigured()) {
+    const detail = findMockDetail(selector);
+    if (!detail?.keywordId) throw new NotFoundError("keyword not found");
+    return { data: { keywordId: detail.keywordId, slug: detail.slug }, meta: { source: "mock", updatedAt: nowIso() } };
+  }
+  const identity = await ("id" in selector ? dependencies.dbKeywordIdentityById(selector.id) : dependencies.dbKeywordIdentityBySlug(selector.slug));
+  if (!identity) throw new NotFoundError("keyword not found");
+  return { data: identity, meta: { source: "db", updatedAt: nowIso() } };
+}
+
+/** Legacy slugs retain their original meaning, even when they consist only of digits. */
+export function getKeywordDetail(slug: string, dependencies: KeywordDependencies = defaultDependencies): Promise<ApiResult<KeywordDetail>> {
+  return readKeywordDetail({ slug }, dependencies);
+}
+
+export function getKeywordDetailById(id: number, dependencies: KeywordDependencies = defaultDependencies): Promise<ApiResult<KeywordDetail>> {
+  return readKeywordDetail({ id }, dependencies);
+}
+
+async function readKeywordDetail(selector: Selector, dependencies: KeywordDependencies): Promise<ApiResult<KeywordDetail>> {
+  dependencies.requireDbUnlessMockAllowed();
+
+  if (!dependencies.isDbConfigured()) {
+    const detail = findMockDetail(selector);
+    if (!detail) throw new NotFoundError("keyword not found");
     return { data: detail, meta: { source: "mock", updatedAt: nowIso() } };
   }
 
-  const keyword = await dbFindKeywordBySlug(slug);
-  if (!keyword) throw new NotFoundError(`keyword not found: ${slug}`);
+  const keyword = await findKeyword(selector, dependencies);
+  if (!keyword) throw new NotFoundError("keyword not found");
 
-  const history = await dbKeywordSnapshotHistory(keyword.id);
+  const history = await dependencies.dbKeywordSnapshotHistory(keyword.id);
   const latest = history[0];
-  if (!latest) throw new NotFoundError(`snapshot not found: ${slug}`);
+  if (!latest) throw new NotFoundError("snapshot not found");
 
   // history는 최신 → 과거 순이므로 차트용으로 뒤집는다.
   // 같은 시간 버킷에 랭킹 run이 여러 번 돌면(#91) 같은 시각이 두 번 찍힌다 — 시간당 최신 run 하나만 남긴다(#125).
@@ -45,8 +94,8 @@ export async function getKeywordDetail(slug: string): Promise<ApiResult<KeywordD
   const now = latest.runAt;
 
   const [contents, relatedTerms] = await Promise.all([
-    dbKeywordContents(keyword.id),
-    dbKeywordRelatedTerms(keyword.id),
+    dependencies.dbKeywordContents(keyword.id),
+    dependencies.dbKeywordRelatedTerms(keyword.id),
   ]);
 
   const reasons = parseReasons(latest.reasons);
@@ -61,6 +110,7 @@ export async function getKeywordDetail(slug: string): Promise<ApiResult<KeywordD
   ];
 
   const data: KeywordDetail = {
+    keywordId: keyword.id,
     rank: latest.rank ?? 0,
     keyword: keyword.term,
     slug: keyword.slug,
@@ -94,26 +144,32 @@ export async function getKeywordDetail(slug: string): Promise<ApiResult<KeywordD
   return { data, meta: { source: "db", updatedAt: nowIso() } };
 }
 
-/** 3.4 GET /api/keywords/:slug/history */
-export async function getKeywordHistory(
-  slug: string,
-  windowHours: number,
-): Promise<ApiResult<HistoryPoint[]>> {
-  requireDbUnlessMockAllowed();
+export function getKeywordHistory(slug: string, windowHours: number, dependencies: KeywordDependencies = defaultDependencies): Promise<ApiResult<HistoryPoint[]>> {
+  return readKeywordHistory({ slug }, windowHours, dependencies);
+}
 
-  if (!isDbConfigured()) {
-    const points = mockHistory(slug);
+export function getKeywordHistoryById(id: number, windowHours: number, dependencies: KeywordDependencies = defaultDependencies): Promise<ApiResult<HistoryPoint[]>> {
+  return readKeywordHistory({ id }, windowHours, dependencies);
+}
+
+async function readKeywordHistory(selector: Selector, windowHours: number, dependencies: KeywordDependencies): Promise<ApiResult<HistoryPoint[]>> {
+  dependencies.requireDbUnlessMockAllowed();
+
+  if (!dependencies.isDbConfigured()) {
+    const detail = findMockDetail(selector);
+    if (!detail) throw new NotFoundError("keyword not found");
+    const points = mockHistory(detail.slug);
     if (points.every((point) => point.rank === null)) {
-      throw new NotFoundError(`keyword not found: ${slug}`);
+      throw new NotFoundError("keyword not found");
     }
     return { data: points, meta: { source: "mock", updatedAt: nowIso(), windowHours } };
   }
 
-  const keyword = await dbFindKeywordBySlug(slug);
-  if (!keyword) throw new NotFoundError(`keyword not found: ${slug}`);
+  const keyword = await findKeyword(selector, dependencies);
+  if (!keyword) throw new NotFoundError("keyword not found");
 
   const since = new Date(Date.now() - windowHours * 60 * 60 * 1000);
-  const { runs, rows } = await dbHistoryIngredients(keyword.id, since);
+  const { runs, rows } = await dependencies.dbHistoryIngredients(keyword.id, since);
   const byRun = new Map(rows.map((row) => [row.runId, row]));
 
   // 해당 시점에 순위권 밖이면 rank: null — 이탈 구간을 차트에서 끊어 그리기 위함.

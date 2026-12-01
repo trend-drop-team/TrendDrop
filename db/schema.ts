@@ -165,7 +165,7 @@ export const users = pgTable(
     // 열어둘 수 있어 nullable로 둔다.
     passwordHash: text("password_hash"),
     name: varchar("name", { length: 80 }),
-    // 'user' | 'admin'. 승격/강등은 코드가 아니라 DB에서 직접 UPDATE한다(#79) — 관리자용 UI는 범위 밖.
+    // 'user' | 'admin'. /admin은 조회 전용이며 승격·해제는 docs/admin-operations.md의 DB 절차를 따른다.
     role: varchar("role", { length: 20 }).notNull().default("user"),
     // provider가 검증한(email_verified/is_email_verified) 이메일일 때만 채운다(#83).
     // null이면 이 계정의 email 컬럼은 신원 증명으로 쓸 수 없다 — provider+providerId로만 식별된다.

@@ -29,7 +29,7 @@ export function allowMockFallback() {
 
 /**
  * 운영에서 DB 설정이 빠졌으면 mock으로 조용히 넘어가지 않고 즉시 던진다.
- * 서비스 함수 맨 앞에서 부른다 — route의 handleRouteError가 500으로 노출한다.
+ * 서비스 함수 맨 앞에서 부른다 — 백엔드 공통 오류 핸들러가 고정 500 응답으로 처리한다.
  */
 export function requireDbUnlessMockAllowed() {
   if (!hasDatabaseUrl() && !allowMockFallback()) {

@@ -22,10 +22,50 @@ import {
 
 const detailByKeyword = new Map(realtimeTrends.map((trend) => [trend.keyword, trend]));
 
+// Explicit identities stay unchanged when ranking, array order, and run contents change.
+const MOCK_KEYWORD_IDS: Readonly<Record<string, number>> = {
+  "제로슈가 아이스티": 1,
+  "1박2일 근교여행": 2,
+  "여름 쿨톤 메이크업": 3,
+  "생산성 데스크 셋업": 4,
+  "러닝 입문 챌린지": 5,
+  "AI 일정관리 템플릿": 6,
+  "린넨 셋업 코디": 7,
+  "두바이 초콜릿": 8,
+  "물광 선크림": 9,
+  "캠핑 감성 조명": 10,
+  "필라테스 소도구": 11,
+  "제주 오름 트레킹": 12,
+  "저속노화 식단": 13,
+  "노이즈캔슬링 이어폰": 14,
+  "스몰 웨딩 준비": 15,
+  "홈트 30일 루틴": 16,
+  "여름 원피스 코디": 17,
+  "편의점 신상 디저트": 18,
+  "미니멀 카드지갑": 19,
+  "국내 호캉스 특가": 20,
+  "비건 디저트": 21,
+  "여름 출근룩": 22,
+  "혼자 떠나는 부산": 23,
+  "AI 공부 플래너": 24,
+};
+
+function mockKeywordId(keyword: string): number {
+  const id = MOCK_KEYWORD_IDS[keyword];
+  if (!id) throw new Error("mock keyword requires an explicit stable identity");
+  return id;
+}
+
+export function mockKeywordDetailById(id: number): KeywordDetail | null {
+  const keyword = Object.entries(MOCK_KEYWORD_IDS).find(([, value]) => value === id)?.[0];
+  return keyword ? mockKeywordDetail(slugify(keyword)) : null;
+}
+
 function toTrendRow(item: RankedItem): TrendRow {
   const detail = detailByKeyword.get(item.keyword);
 
   return {
+    keywordId: mockKeywordId(item.keyword),
     rank: item.rank,
     keyword: item.keyword,
     slug: slugify(item.keyword),
@@ -64,6 +104,7 @@ export function mockDailyRows(): TrendRow[] {
     const ranked = byKeyword.get(trend.keyword);
 
     return {
+      keywordId: mockKeywordId(trend.keyword),
       rank: trend.rank,
       keyword: trend.keyword,
       slug: slugify(trend.keyword),
@@ -142,6 +183,7 @@ export function mockKeywordDetail(slug: string): KeywordDetail | null {
     .filter(Boolean);
 
   return {
+    keywordId: mockKeywordId(item.keyword),
     rank: item.rank,
     keyword: item.keyword,
     slug,
@@ -169,6 +211,7 @@ export function mockKeywordDetail(slug: string): KeywordDetail | null {
 export function mockWatchlist(): WatchlistRow[] {
   return watchItems.map((item, index) => ({
     id: index + 1,
+    keywordId: mockKeywordId(item.keyword),
     keyword: item.keyword,
     slug: slugify(item.keyword),
     category: item.meta.split("·")[0]?.trim() ?? "기타",

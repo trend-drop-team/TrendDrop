@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { apiUrl } from "@/lib/api-url";
 
 import { COMMAND_OPEN_EVENT } from "./command-palette";
 import ThemeToggle from "./theme-toggle";
@@ -80,6 +81,7 @@ const NAV_ITEMS: NavItem[] = [
 
 /** 문서는 관리자만 본다(#79) — showDocsNav가 false면 탭바에서 아예 뺀다. */
 const DOCS_NAV_ITEM: NavItem = { href: "/docs", label: "문서", icon: DocsIcon };
+const ADMIN_NAV_ITEM: NavItem = { href: "/admin", label: "관리", icon: DocsIcon };
 
 function isActive(pathname: string, href: string): boolean {
   if (href === "/") return pathname === "/";
@@ -90,20 +92,17 @@ export default function AppNav({ showDocsNav }: { showDocsNav: boolean }) {
   const pathname = usePathname() ?? "/";
   const [user, setUser] = useState<{ name?: string | null; email: string } | null>(null);
   const [open, setOpen] = useState(false);
-  const navItems = showDocsNav ? [...NAV_ITEMS, DOCS_NAV_ITEM] : NAV_ITEMS;
+  const navItems = showDocsNav ? [...NAV_ITEMS, ADMIN_NAV_ITEM, DOCS_NAV_ITEM] : NAV_ITEMS;
 
   useEffect(() => {
-    const apiUrl = process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "");
-    if (!apiUrl) return;
-    fetch(`${apiUrl}/api/auth/me`, { credentials: "include" })
+    fetch(apiUrl("/api/auth/me"), { credentials: "include", cache: "no-store" })
       .then((response) => response.ok ? response.json() as Promise<{ data?: { name?: string | null; email: string } }> : null)
       .then((payload) => { if (payload?.data) setUser(payload.data); })
       .catch(() => undefined);
   }, [pathname]);
 
   async function logout() {
-    const apiUrl = process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "");
-    if (apiUrl) await fetch(`${apiUrl}/api/auth/logout`, { method: "POST", credentials: "include" }).catch(() => undefined);
+    await fetch(apiUrl("/api/auth/logout"), { method: "POST", credentials: "include", cache: "no-store" }).catch(() => undefined);
     setUser(null);
     setOpen(false);
     window.location.assign("/login");
