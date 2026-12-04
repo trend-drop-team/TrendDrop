@@ -39,6 +39,20 @@ export class ApiNotFoundError extends ApiError {
   }
 }
 
+/**
+ * 백엔드 레이트리밋(429) — 장애가 아니라 일시적 제한이다.
+ * 화면은 이걸 잡아 서버 장애 문구 대신 "잠시 후 다시" 안내를 보여준다.
+ */
+export class ApiRateLimitedError extends ApiError {
+  readonly retryAfterSeconds: number | null;
+
+  constructor(message: string, retryAfterSeconds: number | null) {
+    super(message, 429);
+    this.name = "ApiRateLimitedError";
+    this.retryAfterSeconds = retryAfterSeconds;
+  }
+}
+
 type FetchOptions = {
   /** 초 단위 재검증 주기. 0이면 매 요청 새로 가져온다. */
   revalidate?: number;
@@ -65,6 +79,7 @@ export async function fetchApi<T>(path: string, options: FetchOptions = {}): Pro
   if (!response.ok) {
     const message = (await readErrorMessage(response)) ?? `API request failed: ${response.status}`;
     if (response.status === 404) throw new ApiNotFoundError(message);
+    if (response.status === 429) throw new ApiRateLimitedError(message, parseRetryAfter(response));
     throw new ApiError(message, response.status);
   }
 
@@ -85,6 +100,13 @@ export async function fetchApiOr<T>(path: string, fallback: T, options: FetchOpt
     console.error(`[api] optional fetch failed, falling back (${path}):`, error);
     return fallback;
   }
+}
+
+/** `Retry-After`가 0 이상 정수 초일 때만 쓴다. HTTP-date 형식은 시계 차이 때문에 믿지 않고 null로 둔다. */
+function parseRetryAfter(response: Response): number | null {
+  const raw = response.headers.get("retry-after")?.trim();
+  if (!raw || !/^\d+$/.test(raw)) return null;
+  return Number(raw);
 }
 
 /** 에러 응답 body의 `{ error }`를 꺼낸다. JSON이 아니면 상태 코드 문구로 대신한다. */
