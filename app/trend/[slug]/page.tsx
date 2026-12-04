@@ -5,7 +5,8 @@ import AdSlot from "@/app/ad-slot";
 import { ADSENSE_SLOT_DETAIL } from "@/lib/adsense";
 import StaleCacheWriter from "@/app/stale-cache-writer";
 import { isEchoOfKeyword, sourceLabel } from "@/lib/source-label";
-import { fetchApi } from "@/lib/api-client";
+import { ApiRateLimitedError } from "@/lib/api-client";
+import RateLimitedNotice from "@/app/rate-limited-notice";
 import ShareButton from "@/app/share-button";
 import ShareCardButton from "@/app/share-card-button";
 import { dateTimeLabel } from "@/lib/utils/date";
@@ -49,6 +50,8 @@ export async function generateMetadata({
     // 404 화면에 엉뚱한 제목·og 태그가 붙는 걸 막기 위해서다.
     // (상태 코드는 이걸로도 200으로 나간다. master부터 있던 soft 404는 별도 문제.)
     if (error instanceof Error && error.name === "NotFoundError") notFound();
+    // 일시 제한 안내 화면이 검색 결과에 남지 않도록 최소 메타데이터만 내고 색인을 막는다.
+    if (error instanceof ApiRateLimitedError) return { title: SITE_NAME, robots: { index: false } };
     // 백엔드 장애는 404가 아니다 — 그대로 올려 에러로 처리한다.
     throw error;
   }
@@ -210,6 +213,9 @@ export default async function TrendDetailPage({ params }: { params: Promise<{ sl
     source = result.source;
   } catch (error) {
     if (error instanceof Error && error.name === "NotFoundError") notFound();
+    if (error instanceof ApiRateLimitedError) {
+      return <RateLimitedNotice cacheKey={`trend:${slug}`} retryAfterSeconds={error.retryAfterSeconds} />;
+    }
     throw error;
   }
 
