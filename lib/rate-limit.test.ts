@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { checkRateLimit, clientIp, enforceReadRateLimit, READ_RATE_LIMIT } from "./rate-limit";
+import { checkRateLimit, clientIp, enforceReadRateLimit, HEAVY_READ_RATE_LIMIT, READ_RATE_LIMIT } from "./rate-limit";
 
 test("한도 이내 요청은 허용한다", () => {
   const result = checkRateLimit(`t-${Math.random()}`, 3, 60_000);
@@ -71,6 +71,17 @@ test("enforceReadRateLimit: 한도를 넘으면 429와 retry-after 헤더를 돌
   assert.ok(blocked);
   assert.equal(blocked.status, 429);
   assert.ok(Number(blocked.headers.get("retry-after")) > 0);
+});
+
+test("읽기 레이트리밋 한도는 홈 화면이 동시에 부르는 라우트 3개 중 하나가 먼저 걸려 전체 페이지가 깨지지 않을 만큼 여유가 있다 (#148 회귀 가드)", () => {
+  // 원래 한도(60)가 공유 IP(NAT) 환경에서 #148을 일으켰다 — 61처럼 "60보다 크기만 한" 값도
+  // 같은 증상을 재현하므로 느슨한 하한이 아니라, 문서화된 5배(300) 여유를 그대로 요구한다.
+  assert.equal(READ_RATE_LIMIT, 300, "lib/rate-limit-core.ts의 5배 여유 근거와 값이 같이 바뀌지 않았다");
+});
+
+test("무거운 라우트(trends/timeline) 전용 한도는 일반 한도보다 낮되, #148 이전 기준값(60) 아래로는 내려가지 않는다 (실측 기반 회귀 가드)", () => {
+  assert.equal(HEAVY_READ_RATE_LIMIT, 60);
+  assert.ok(HEAVY_READ_RATE_LIMIT < READ_RATE_LIMIT);
 });
 
 test("enforceReadRateLimit: 라우트 키가 다르면 같은 IP라도 서로 다른 한도를 쓴다 (#118)", () => {

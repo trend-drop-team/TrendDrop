@@ -4,6 +4,7 @@ import { randomBytes } from "node:crypto";
 import express, { type NextFunction, type Request, type Response } from "express";
 
 import { isAllowedOrigin } from "../lib/allowed-origins.ts";
+import { HEAVY_READ_RATE_LIMIT, READ_RATE_LIMIT, READ_RATE_LIMIT_WINDOW_MS } from "../lib/rate-limit-core.ts";
 import { MAX_KEYWORD_SLUG_LENGTH } from "../lib/watchlist-constraints.ts";
 import { getCategories } from "../server/services/category.service.ts";
 import { getHeatmap } from "../server/services/heatmap.service.ts";
@@ -97,16 +98,18 @@ const watchlistWriteLimiter = rateLimit({
 });
 
 /**
- * DB를 직접 조회하는 공개 GET 라우트 공용 한도(#118) — 쓰기(20회/분)보다 넉넉하게 잡는다.
+ * DB를 직접 조회하는 공개 GET 라우트 공용 한도(#118). 한도 값은 Next Route Handler
+ * (`lib/rate-limit.ts`)와 같은 상수를 쓴다 — 두 곳에 따로 숫자를 적으면 한쪽만 조정하고
+ * 잊는 #148류 불일치가 반복된다.
  *
  * 라우트마다 새 인스턴스를 만든다 — express-rate-limit의 기본 keyGenerator는 IP만 보고
  * 라우트를 구분하지 않으므로, 인스턴스 하나를 여러 app.get에 재사용하면 6개 라우트가
  * 60회/분 하나를 나눠 쓰게 된다(라우트별 60회/분이 아니라 합산 60회/분으로 좁아짐).
  */
-function createReadLimiter() {
+function createReadLimiter(limit: number = READ_RATE_LIMIT) {
   return rateLimit({
-    windowMs: 60_000,
-    limit: 60,
+    windowMs: READ_RATE_LIMIT_WINDOW_MS,
+    limit,
     standardHeaders: true,
     legacyHeaders: false,
     message: { error: "too many requests" },
@@ -259,7 +262,9 @@ app.get("/api/trends", createReadLimiter(), async (request, response, next) => {
   } catch (error) { next(error); }
 });
 
-app.get("/api/trends/timeline", createReadLimiter(), async (request, response, next) => {
+// 실측 결과 이 라우트의 응답이 다른 읽기 라우트보다 11~217배 커서(HEAVY_READ_RATE_LIMIT 정의 참고)
+// 공용 한도 대신 더 낮은 전용 한도를 쓴다.
+app.get("/api/trends/timeline", createReadLimiter(HEAVY_READ_RATE_LIMIT), async (request, response, next) => {
   try {
     const value = request.query.limit;
     response.json(await getTimeline(parseLimit(typeof value === "string" ? value : null)));
