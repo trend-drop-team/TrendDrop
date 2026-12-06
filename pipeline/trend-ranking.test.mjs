@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { extractNew, candidatesOf, groundedIssue, linkCandidates, scoreCandidates, rankSkipReason } from "./trend-ranking.mjs";
+import { ISSUE_CATEGORIES } from "./issue-prompt.mjs";
 const row = (site, text, rank = 1, bucket = 12, channel = "ch") => ({ site, kind: "title", text, textHash: `${site}:${text}:${channel}`, bucketAt: `2026-11-24T${bucket}:00:00.000Z`, videoId: site === "youtube" ? `${text}:${channel}` : null, meta: { rank, channelId: channel } });
 const cacheFor = (rows) => new Map(rows.filter((r) => r.site !== "xtrends").map((r) => [r.textHash, { keywords: [{ name: r.text, category: "작품·콘텐츠" }] }]));
 
@@ -142,6 +143,8 @@ test("extractNew: 응답 스키마가 키워드 issue를 받는다(없으면 add
   const props = schema.properties.items.items.properties.keywords.items.properties;
   assert.ok(props.issue);
   assert.ok(!schema.properties.items.items.properties.keywords.items.required.includes("issue"));
+  // 자유 문자열이면 모델이 "인물/작품·콘텐츠"처럼 합친 값을 써서 cleanItem이 키워드를 버린다.
+  assert.deepEqual(props.category.enum, ISSUE_CATEGORIES);
 });
 
 test("candidatesOf: issue는 가장 최근 버킷의 비어 있지 않은 값이고 tidyIssue를 거친다", () => {
@@ -187,8 +190,29 @@ test("추출 응답의 issue가 검증·정리를 거쳐 후보까지 이어진�
     { id: 2, keywords: [{ name: "아무", surface: "아무", category: "작품·콘텐츠", issue: "지어낸 열애설 보도" }] },
   ] });
   const cache = new Map();
-  await extractNew(rows, cache, { generate });
+  const stats = await extractNew(rows, cache, { generate });
   const byTerm = Object.fromEntries(candidatesOf(rows, cache).map((c) => [c.term, c.issue]));
   assert.equal(byTerm["신곡"], "컴백 무대 공개");
   assert.equal(byTerm["아무"], null);
+  assert.equal(stats.issuesOffered, 2);
+  assert.equal(stats.issuesKept, 1);
+});
+
+test("빈 문자열 issue는 null로 저장되고 건수에 넣지 않는다", async () => {
+  const rows = [row("youtube", "아무 영상", 1, 12, "a")];
+  const generate = async () => ({ items: [{ id: 1, keywords: [{ name: "아무", surface: "아무", category: "작품·콘텐츠", issue: "" }] }] });
+  const cache = new Map();
+  const stats = await extractNew(rows, cache, { generate });
+  assert.equal(candidatesOf(rows, cache)[0].issue, null);
+  assert.equal(stats.issuesOffered, 0);
+});
+
+test("합친 카테고리 값(인물/작품·콘텐츠)으로 온 키워드는 버린다", async () => {
+  const rows = [row("youtube", "신곡 무대", 1, 12, "a")];
+  const generate = async () => ({ items: [{ id: 1, keywords: [{ name: "신곡", surface: "신곡", category: "인물/작품·콘텐츠", issue: "무대" }] }] });
+  const cache = new Map();
+  const stats = await extractNew(rows, cache, { generate });
+  assert.deepEqual(stats.entries[0].keywords, []);
+  assert.equal(stats.issuesOffered, 1);
+  assert.equal(stats.issuesKept, 0);
 });

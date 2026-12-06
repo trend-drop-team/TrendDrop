@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { generateJson, CLAUDE_MODEL } from "./claude.mjs";
 import { cleanItem, tidyIssue } from "./issues.mjs";
+import { ISSUE_CATEGORIES } from "./issue-prompt.mjs";
 
 export const CACHE_VERSION = "claude-extract-v1";
 export const PROFILE = "x-youtube-rss-v1";
@@ -30,23 +31,28 @@ export function eligibleRows(rows) {
   return rows.filter((r) => r.kind === "title" && ["xtrends", "youtube", "gtrends"].includes(r.site) && !isXHashtag(r));
 }
 
+const countIssues = (keywords) => keywords.filter((k) => typeof k.issue === "string" && k.issue.trim()).length;
+
 /** 매 실행 한 요청만 보낸다. 초과분은 캐시하지 않아 다음 실행에서 이어 처리한다. */
 export async function extractNew(rows, cache, { generate = generateJson, model = CLAUDE_MODEL } = {}) {
   const unique = [...new Map(eligibleRows(rows).filter((r) => r.site !== "xtrends").map((r) => [r.textHash, r])).values()];
   const todo = unique.filter((r) => !cache.has(r.textHash));
   const batch = todo.slice(0, 50);
-  const stats = { requests: 0, cached: unique.length - todo.length, extracted: 0, deferred: todo.length - batch.length, model, entries: [] };
+  const stats = { requests: 0, cached: unique.length - todo.length, extracted: 0, deferred: todo.length - batch.length, issuesOffered: 0, issuesKept: 0, model, entries: [] };
   if (!batch.length) return stats;
   stats.requests = 1;
-  const schema = { type: "OBJECT", properties: { items: { type: "ARRAY", items: { type: "OBJECT", properties: { id: { type: "INTEGER" }, keywords: { type: "ARRAY", items: { type: "OBJECT", properties: { name: { type: "STRING" }, surface: { type: "STRING" }, category: { type: "STRING" }, issue: { type: "STRING" } }, required: ["name", "surface", "category"] } } }, required: ["id", "keywords"] } } }, required: ["items"] };
+  const schema = { type: "OBJECT", properties: { items: { type: "ARRAY", items: { type: "OBJECT", properties: { id: { type: "INTEGER" }, keywords: { type: "ARRAY", items: { type: "OBJECT", properties: { name: { type: "STRING" }, surface: { type: "STRING" }, category: { type: "STRING", enum: ISSUE_CATEGORIES }, issue: { type: "STRING" } }, required: ["name", "surface", "category"] } } }, required: ["id", "keywords"] } } }, required: ["items"] };
   const input = batch.map((r, i) => ({ id: i + 1, source: r.site, text: r.text, newsTitles: r.site === "gtrends" ? r.meta?.newsTitles?.slice(0, 2) ?? [] : [] }));
   const result = await generate(model, EXTRACT_SYSTEM, JSON.stringify({ items: input }), schema);
   if (!Array.isArray(result?.items) || result.items.length !== batch.length) throw new Error("추출 응답 원문 ID 누락");
   const byId = new Map(result.items.map((item) => [item.id, item]));
   if (byId.size !== batch.length || batch.some((_, i) => !byId.has(i + 1))) throw new Error("추출 응답 ID 오류");
   const entries = batch.map((row, i) => {
-    const { rejected: _rejected, ...entry } = cleanItem(byId.get(i + 1), row);
+    const item = byId.get(i + 1);
+    const { rejected: _rejected, ...entry } = cleanItem(item, row);
     const keywords = entry.keywords.map((k) => ({ ...k, issue: groundedIssue(k.issue, row) }));
+    stats.issuesOffered += countIssues(item.keywords ?? []);
+    stats.issuesKept += countIssues(keywords);
     return { textHash: row.textHash, ...entry, keywords, model };
   });
   for (const entry of entries) cache.set(entry.textHash, entry);
