@@ -72,11 +72,12 @@ export async function getKeywordDetail(slug: string): Promise<ApiResult<KeywordD
     updatedAgo: relativeTime(latest.capturedAt, now),
     summary: latest.summary ?? "",
     reasons,
+    issue: reasons[0]?.issue ?? null,
     // 점수는 이미 0~100이다. 최소~최대로 늘리면 91 → 88 같은 작은 하락이 0까지 떨어진 것처럼 보여서(#125) 그대로 쓴다.
     series: chronological.map((row) => Math.max(0, Math.min(100, Math.round(row.score ?? 0)))),
     days: axisLabels(chronological.map((row) => row.runAt), now),
     related: contents.map((content) => ({
-      platform: content.source ?? content.kind,
+      platform: content.kind === "news" ? "news" : (content.source ?? content.kind),
       title: content.title,
       metric: content.metricLabel ?? "",
       kind: content.kind,
@@ -84,6 +85,8 @@ export async function getKeywordDetail(slug: string): Promise<ApiResult<KeywordD
       thumbnailUrl: content.thumbnailUrl,
       // 4.1절 excerpt 컬럼이 스키마에 추가되기 전까지는 채울 데이터가 없다.
       excerpt: null,
+      publisher: content.kind === "news" ? content.source : null,
+      publishedAt: content.publishedAt ? content.publishedAt.toISOString() : null,
     })),
     keywords: relatedTerms,
     channels,

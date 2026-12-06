@@ -46,6 +46,7 @@ function detail(overrides: Partial<KeywordDetail> = {}): KeywordDetail {
     updatedAgo: "1분 전",
     summary: "신곡 공개로 언급이 급증했다.",
     reasons: [],
+    issue: null,
     series: [],
     days: [],
     related: [],

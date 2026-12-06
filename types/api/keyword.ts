@@ -2,6 +2,8 @@
 export type KeywordReason = {
   source: string;
   text: string;
+  /** 상황을 한 문장으로 요약한 값. 파이프라인이 reasons[0]에만 채울 수 있다. */
+  issue?: string;
 };
 
 export type KeywordRelatedContent = {
@@ -13,6 +15,10 @@ export type KeywordRelatedContent = {
   thumbnailUrl: string | null;
   /** 4.1절 제안 컬럼(trend_contents.excerpt). 스키마 반영 전까지 항상 null. */
   excerpt: string | null;
+  /** kind='news'일 때 매체명. 그 외 null. */
+  publisher: string | null;
+  /** 기사 발행 시각(ISO). 없으면 null. */
+  publishedAt: string | null;
 };
 
 export type KeywordTimelineEvent = {
@@ -33,6 +39,8 @@ export type KeywordDetail = {
   updatedAgo: string;
   summary: string;
   reasons: KeywordReason[];
+  /** reasons[0].issue — 없으면 null. */
+  issue: string | null;
   series: number[];
   days: string[];
   related: KeywordRelatedContent[];
