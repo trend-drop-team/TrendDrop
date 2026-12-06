@@ -381,6 +381,7 @@ export async function saveTrendSnapshots(runId, bucketAt, ranked, { rankingProfi
         weight: src.weightSum,
         ...(idx === 0 && k.crossBonus != null ? { crossBonus: k.crossBonus } : {}),
         ...(idx === 0 && k.sample ? { text: k.sample, sample: k.sample } : {}),
+        ...(idx === 0 && k.issue ? { issue: k.issue } : {}),
         ...(idx === 0 && k.evidence ? { editorial: { parentEntity: k.parentEntity, phenomenon: k.phenomenon, kind: k.kind,
           domain: k.domain, meaningUnresolved: k.meaningUnresolved ?? false, evidence: k.evidence, discovery: k.discovery } } : {}),
       }));
@@ -395,7 +396,35 @@ export async function saveTrendSnapshots(runId, bucketAt, ranked, { rankingProfi
                 ${tx.json(reasons)}, ${sourceLabel}, ${bucketAt})`;
     }
   });
-  return ranked.length;
+  return ranked.map((k, i) => ({ keywordId: keywordIds[i], term: k.term }));
+}
+
+/** 최근 hours시간 popular run이 기록한 근거 조회 결과를 [{keywordId, status}]로 편다. */
+export async function loadRecentEvidenceLog(hours = 24) {
+  const s = await sql();
+  await assertSchema();
+  const runs = await s`SELECT api_call_log->'evidence' AS evidence FROM collection_runs
+    WHERE pipeline = 'popular' AND started_at >= now() - make_interval(hours => ${hours})
+      AND jsonb_typeof(api_call_log->'evidence') = 'array'`;
+  return runs.flatMap((r) => r.evidence.filter((e) => e && typeof e === "object").map((e) => ({ keywordId: e.keywordId, status: e.status })));
+}
+
+/**
+ * 키워드의 뉴스 근거를 통째로 교체한다. 조회 성공 뒤에만 부른다 — 기사 0건도 성공이라
+ * 이전 기사가 지워진 채 비는 것이 맞고, 조회 실패 때는 호출하지 않아 이전 기사를 보존한다.
+ * articles는 최신순이며 rank는 그 순서(1부터).
+ */
+export async function saveNewsEvidence(keywordId, articles) {
+  const s = await sql();
+  await assertSchema();
+  await s.begin(async (tx) => {
+    await tx`DELETE FROM trend_contents WHERE keyword_id = ${keywordId} AND kind = 'news'`;
+    for (let i = 0; i < articles.length; i++) {
+      const a = articles[i];
+      await tx`INSERT INTO trend_contents (keyword_id, kind, title, url, source, rank, published_at)
+        VALUES (${keywordId}, 'news', ${a.title}, ${a.url}, ${a.publisher?.slice(0, 160) ?? null}, ${i + 1}, ${a.publishedAt ?? null})`;
+    }
+  });
 }
 
 /**

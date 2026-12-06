@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { extractNew, candidatesOf, linkCandidates, scoreCandidates, rankSkipReason } from "./trend-ranking.mjs";
+import { extractNew, candidatesOf, groundedIssue, linkCandidates, scoreCandidates, rankSkipReason } from "./trend-ranking.mjs";
+import { ISSUE_CATEGORIES } from "./issue-prompt.mjs";
 const row = (site, text, rank = 1, bucket = 12, channel = "ch") => ({ site, kind: "title", text, textHash: `${site}:${text}:${channel}`, bucketAt: `2026-11-24T${bucket}:00:00.000Z`, videoId: site === "youtube" ? `${text}:${channel}` : null, meta: { rank, channelId: channel } });
 const cacheFor = (rows) => new Map(rows.filter((r) => r.site !== "xtrends").map((r) => [r.textHash, { keywords: [{ name: r.text, category: "작품·콘텐츠" }] }]));
 
@@ -94,11 +95,18 @@ test("버린 그룹의 후보는 합쳐지지 않고 각자 점수를 받는다"
 });
 
 
-test("Google 1위는 X 1위의 절반이며 표시 이름은 해시태그를 제거한다", () => {
-  const rows = [row("xtrends", "#해시태그"), row("gtrends", "검색어")];
+test("Google 1위는 X 1위의 절반이며 추출된 이름의 해시태그 기호는 표시에서 뗀다", () => {
+  const rows = [row("xtrends", "X트렌드"), row("gtrends", "검색어"), row("youtube", "#챌린지", 1, 12, "ch1")];
   const ranked = scoreCandidates(candidatesOf(rows, cacheFor(rows)), [], { windowHours: 1 });
-  assert.deepEqual(ranked.map((c) => [c.term, c.score]), [["해시태그", 50], ["검색어", 25]]);
-  assert.equal(rows[0].text, "#해시태그");
+  assert.deepEqual(ranked.map((c) => [c.term, c.score]), [["X트렌드", 50], ["검색어", 25], ["챌린지", 10]]);
+});
+
+test("X 해시태그 트렌드는 후보에서 빠지고 원문은 바뀌지 않는다", () => {
+  const rows = [row("xtrends", "#운학이_생일", 1), row("xtrends", " #앞공백", 2), row("xtrends", "＃전각", 3),
+    row("xtrends", "산타 카리나", 4), row("xtrends", "카리나 #1", 5), row("gtrends", "#검색어", 1)];
+  const ranked = scoreCandidates(candidatesOf(rows, cacheFor(rows)), [], { windowHours: 1 });
+  assert.deepEqual(ranked.map((c) => c.term), ["산타 카리나", "카리나 #1", "검색어"]);
+  assert.equal(rows[0].text, "#운학이_생일");
 });
 
 test("추출과 연결 모두 Haiku를 기본 모델로 사용한다", async () => {
@@ -125,4 +133,86 @@ test("같은 버킷을 이미 랭킹했으면 run 번호와 함께 건너뛴다 
   const reason = rankSkipReason("2026-11-24T15:00:00.000Z", { id: 3281, status: "partial" });
   assert.match(reason, /2026-11-24T15:00:00.000Z/);
   assert.match(reason, /run 3281/);
+});
+
+test("extractNew: 응답 스키마가 키워드 issue를 받는다(없으면 additionalProperties:false로 버려짐)", async () => {
+  const rows = [row("youtube", "신곡")];
+  let schema;
+  const generate = async (_m, _s, _u, sch) => { schema = sch; return { items: [{ id: 1, timeliness: "buzz", keywords: [] }] }; };
+  await extractNew(rows, new Map(), { generate });
+  const props = schema.properties.items.items.properties.keywords.items.properties;
+  assert.ok(props.issue);
+  assert.ok(!schema.properties.items.items.properties.keywords.items.required.includes("issue"));
+  // 자유 문자열이면 모델이 "인물/작품·콘텐츠"처럼 합친 값을 써서 cleanItem이 키워드를 버린다.
+  assert.deepEqual(props.category.enum, ISSUE_CATEGORIES);
+});
+
+test("candidatesOf: issue는 가장 최근 버킷의 비어 있지 않은 값이고 tidyIssue를 거친다", () => {
+  const rows = [row("youtube", "A", 1, 10, "c1"), row("youtube", "A", 1, 14, "c2"), row("youtube", "A", 1, 16, "c3")];
+  const issues = { "A:c1": "오래된 이슈 내용", "A:c2": "신곡 컴백 무대 화제", "A:c3": null };
+  const cache = new Map(rows.map((r) => [r.textHash, { keywords: [{ name: "A", category: "인물", issue: issues[`A:${r.meta.channelId}`] }] }]));
+  const [candidate] = candidatesOf(rows, cache);
+  assert.equal(candidate.issue, "신곡 컴백 무대");
+  assert.equal(scoreCandidates([candidate], [], { windowHours: 1 })[0].issue, "신곡 컴백 무대");
+});
+
+test("scoreCandidates: 별칭 병합 시 가장 최근 버킷의 issue를 유지한다", () => {
+  const rows = [row("youtube", "A", 1, 10, "c1"), row("youtube", "B", 1, 15, "c2")];
+  const cache = new Map([
+    [rows[0].textHash, { keywords: [{ name: "A", category: "인물", issue: "예전 이슈 내용" }] }],
+    [rows[1].textHash, { keywords: [{ name: "B", category: "인물", issue: "최근 이슈 내용" }] }],
+  ]);
+  const candidates = candidatesOf(rows, cache);
+  assert.equal(scoreCandidates(candidates, [[1, 2]], { windowHours: 1 })[0].issue, "최근 이슈 내용");
+  assert.equal(scoreCandidates(candidates, [[2, 1]], { windowHours: 1 })[0].issue, "최근 이슈 내용");
+});
+
+test("X 단독 후보는 issue가 null", () => {
+  const rows = [row("xtrends", "두쫀쿠")];
+  const [candidate] = candidatesOf(rows, new Map());
+  assert.equal(candidate.issue, null);
+  assert.equal(scoreCandidates([candidate], [], { windowHours: 1 })[0].issue, null);
+});
+
+test("원문에 없는 issue는 버리고 원문에 적힌 issue만 남긴다", () => {
+  const video = { site: "youtube", text: "에스파 카리나 산타걸 변신 팬미팅 현장", meta: {} };
+  assert.equal(groundedIssue("산타걸 변신 팬미팅", video), "산타걸 변신 팬미팅");
+  assert.equal(groundedIssue("열애설 인정 결별", video), null);
+  const search = { site: "gtrends", text: "두쫀쿠", meta: { newsTitles: ["두바이 쫀득 쿠키 품절 대란"] } };
+  assert.equal(groundedIssue("품절 대란", search), "품절 대란");
+  assert.equal(groundedIssue(null, video), null);
+});
+
+test("추출 응답의 issue가 검증·정리를 거쳐 후보까지 이어진다", async () => {
+  const rows = [row("youtube", "신곡 컴백 무대 공개 화제", 1, 12, "a"), row("youtube", "아무 영상", 1, 12, "b")];
+  const generate = async () => ({ items: [
+    { id: 1, keywords: [{ name: "신곡", surface: "신곡", category: "작품·콘텐츠", issue: "컴백 무대 공개 화제" }] },
+    { id: 2, keywords: [{ name: "아무", surface: "아무", category: "작품·콘텐츠", issue: "지어낸 열애설 보도" }] },
+  ] });
+  const cache = new Map();
+  const stats = await extractNew(rows, cache, { generate });
+  const byTerm = Object.fromEntries(candidatesOf(rows, cache).map((c) => [c.term, c.issue]));
+  assert.equal(byTerm["신곡"], "컴백 무대 공개");
+  assert.equal(byTerm["아무"], null);
+  assert.equal(stats.issuesOffered, 2);
+  assert.equal(stats.issuesKept, 1);
+});
+
+test("빈 문자열 issue는 null로 저장되고 건수에 넣지 않는다", async () => {
+  const rows = [row("youtube", "아무 영상", 1, 12, "a")];
+  const generate = async () => ({ items: [{ id: 1, keywords: [{ name: "아무", surface: "아무", category: "작품·콘텐츠", issue: "" }] }] });
+  const cache = new Map();
+  const stats = await extractNew(rows, cache, { generate });
+  assert.equal(candidatesOf(rows, cache)[0].issue, null);
+  assert.equal(stats.issuesOffered, 0);
+});
+
+test("합친 카테고리 값(인물/작품·콘텐츠)으로 온 키워드는 버린다", async () => {
+  const rows = [row("youtube", "신곡 무대", 1, 12, "a")];
+  const generate = async () => ({ items: [{ id: 1, keywords: [{ name: "신곡", surface: "신곡", category: "인물/작품·콘텐츠", issue: "무대" }] }] });
+  const cache = new Map();
+  const stats = await extractNew(rows, cache, { generate });
+  assert.deepEqual(stats.entries[0].keywords, []);
+  assert.equal(stats.issuesOffered, 1);
+  assert.equal(stats.issuesKept, 0);
 });

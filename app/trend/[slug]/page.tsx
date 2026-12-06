@@ -13,9 +13,11 @@ import KakaoShareButton from "@/app/kakao-share-button";
 import { trendDetailJsonLd, trendPath } from "@/lib/seo";
 import { SITE_NAME, siteUrl } from "@/lib/site";
 import JsonLd from "@/app/json-ld";
+import { pickWhyLine, newsBelowLine, splitRelated } from "@/lib/why-line";
 import type { KeywordDetail } from "@/types/api/keyword";
 
 import BackLink from "../back-link";
+import NewsAge from "../news-age";
 import RelatedSources from "../source-card";
 import StreamingSummary from "../streaming-summary";
 import "../trend.css";
@@ -217,6 +219,12 @@ export default async function TrendDetailPage({ params }: { params: Promise<{ sl
   const reasonSources = new Set(detail.reasons.map((reason) => reason.source));
   const extraChannels = detail.channels.filter((channel) => !reasonSources.has(channel));
 
+  const { news, evidence } = splitRelated(detail.related);
+  const whyLine = pickWhyLine(detail);
+  const listedNews = newsBelowLine(news, whyLine);
+  const hasWhyBody = detail.summary || detail.reasons.length > 0 || detail.timeline.length > 0;
+  const showWhy = Boolean(whyLine) || news.length > 0 || Boolean(hasWhyBody);
+
   const staleSummary = {
     heading: "마지막으로 확인된 상세",
     items: [
@@ -262,6 +270,51 @@ export default async function TrendDetailPage({ params }: { params: Promise<{ sl
           <h1 className="td-title">{detail.keyword}</h1>
         </section>
 
+        {showWhy && (
+          <section className="td-panel">
+            <p className="td-eyebrow">왜 뜨나</p>
+            {whyLine && (
+              <p className="td-why-line">
+                {whyLine.kind === "news" && <span className="td-why-line-label">관련 기사</span>}
+                {whyLine.text}
+                {whyLine.kind === "news" && whyLine.publisher && (
+                  <span className="td-why-line-publisher">{whyLine.publisher}</span>
+                )}
+              </p>
+            )}
+            {listedNews.length > 0 && (
+              <ul className="td-news-list">
+                {listedNews.map((item, index) => (
+                  <li className="td-news-item" key={`${item.url}-${index}`}>
+                    <a className="td-news-link" href={item.url} target="_blank" rel="noopener noreferrer">
+                      {item.title}
+                    </a>
+                    {(item.publisher || item.publishedAt) && (
+                      <p className="td-news-meta">
+                        {item.publisher}
+                        {item.publisher && item.publishedAt && " · "}
+                        {item.publishedAt && <NewsAge publishedAt={item.publishedAt} />}
+                      </p>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {detail.summary && <StreamingSummary text={detail.summary} />}
+            <WhyList detail={detail} />
+            {extraChannels.length > 0 && (
+              <p className="td-why-channels">그 밖의 감지 채널 · {extraChannels.map(sourceLabel).join(", ")}</p>
+            )}
+          </section>
+        )}
+
+        {evidence.length > 0 && (
+          <section className="td-panel">
+            <h2 className="td-h2">근거 콘텐츠</h2>
+            <RelatedSources items={evidence} />
+          </section>
+        )}
+
         <section className="td-metrics" aria-label="핵심 지표">
           <div className="td-stat">
             <span
@@ -294,25 +347,6 @@ export default async function TrendDetailPage({ params }: { params: Promise<{ sl
           <section className="td-panel">
             <h2 className="td-h2">상승 추이</h2>
             <Spark series={detail.series} days={detail.days} />
-          </section>
-        )}
-
-        {(detail.summary || detail.reasons.length > 0 || detail.timeline.length > 0) && (
-          <section className="td-panel">
-            <p className="td-eyebrow">왜 뜨나</p>
-            {/* 요약이 비면 AI 요약 블록 전체를 숨긴다 — 빈 배지/자리만 남지 않게. */}
-            {detail.summary && <StreamingSummary text={detail.summary} />}
-            <WhyList detail={detail} />
-            {extraChannels.length > 0 && (
-              <p className="td-why-channels">그 밖의 감지 채널 · {extraChannels.map(sourceLabel).join(", ")}</p>
-            )}
-          </section>
-        )}
-
-        {detail.related.length > 0 && (
-          <section className="td-panel">
-            <h2 className="td-h2">근거 콘텐츠</h2>
-            <RelatedSources items={detail.related} />
           </section>
         )}
 
