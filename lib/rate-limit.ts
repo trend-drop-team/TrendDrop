@@ -1,22 +1,11 @@
 import { NextResponse } from "next/server";
 
-import {
-  checkRateLimit,
-  clientIp,
-  HEAVY_READ_RATE_LIMIT,
-  READ_RATE_LIMIT,
-  READ_RATE_LIMIT_WINDOW_MS,
-  type RateLimitResult,
-} from "./rate-limit-core";
+import { checkRateLimit, clientIp, READ_RATE_LIMIT, READ_RATE_LIMIT_WINDOW_MS } from "./rate-limit-core";
 
-export {
-  checkRateLimit,
-  clientIp,
-  HEAVY_READ_RATE_LIMIT,
-  READ_RATE_LIMIT,
-  READ_RATE_LIMIT_WINDOW_MS,
-  type RateLimitResult,
-};
+// watchlist 쓰기 라우트(app/api/watchlist/**)가 그대로 쓴다. READ_RATE_LIMIT류 상수와
+// HEAVY_READ_RATE_LIMIT, RateLimitResult 타입은 이 파일 안에서 쓰는 곳이 없어 재노출하지
+// 않는다 — 필요하면 lib/rate-limit-core.ts에서 바로 가져온다(backend/server.ts가 이미 그렇게 한다).
+export { checkRateLimit, clientIp };
 
 /**
  * DB를 직접 조회하는 공개 GET 라우트 공용 레이트리밋(#118). 라우트별로 흩어진 동일한

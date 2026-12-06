@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { checkRateLimit, clientIp, enforceReadRateLimit, HEAVY_READ_RATE_LIMIT, READ_RATE_LIMIT } from "./rate-limit";
+import { enforceReadRateLimit } from "./rate-limit";
+import { checkRateLimit, clientIp, HEAVY_READ_RATE_LIMIT, READ_RATE_LIMIT } from "./rate-limit-core";
 
 test("한도 이내 요청은 허용한다", () => {
   const result = checkRateLimit(`t-${Math.random()}`, 3, 60_000);
