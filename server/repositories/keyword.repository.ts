@@ -123,6 +123,7 @@ export type KeywordContentRow = {
   thumbnailUrl: string | null;
   metricLabel: string | null;
   source: string | null;
+  publishedAt: Date | null;
 };
 
 /** 출처 카드(관련 콘텐츠) 원본. */
@@ -135,10 +136,12 @@ export async function dbKeywordContents(keywordId: number): Promise<KeywordConte
       thumbnailUrl: trendContents.thumbnailUrl,
       metricLabel: trendContents.metricLabel,
       source: trendContents.source,
+      publishedAt: trendContents.publishedAt,
     })
     .from(trendContents)
     .where(eq(trendContents.keywordId, keywordId))
-    .orderBy(asc(trendContents.rank))
+    // 기사는 limit에 밀려 빠지면 안 된다 — 왜 뜨나 패널의 근거다.
+    .orderBy(desc(sql`${trendContents.kind} = 'news'`), asc(trendContents.rank))
     .limit(12);
 }
 

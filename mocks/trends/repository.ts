@@ -156,6 +156,7 @@ export function mockKeywordDetail(slug: string): KeywordDetail | null {
       source: channel,
       text: detail?.reason ?? "SNS에서 저장·공유가 빠르게 늘고 있습니다.",
     })),
+    issue: null,
     series: item.spark,
     days: mockSnapshots.slice(-history.length).map((snapshot) => snapshot.clock),
     related: [],
