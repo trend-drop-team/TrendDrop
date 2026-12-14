@@ -1,12 +1,17 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { useEffect, useState } from "react";
 
 import { COMMAND_OPEN_EVENT } from "./command-palette";
 import { apiUrl } from "@/lib/api-url";
+import { TRENDS_STALE_TIME } from "@/lib/query/config";
+import { fetchJson } from "@/lib/query/fetch-json";
+import { queryKeys } from "@/lib/query/keys";
 
 type Chip = { keyword: string; slug: string };
+
+const EMPTY_CHIPS: Chip[] = [];
 
 const CHIP_COUNT = 8;
 
@@ -16,21 +21,17 @@ const CHIP_COUNT = 8;
  * 모바일·태블릿에선 CSS로 숨긴다 — 그래서 데이터도 보일 때만(마운트 후) 가져온다.
  */
 export default function StageAside() {
-  const [chips, setChips] = useState<Chip[]>([]);
-
-  useEffect(() => {
-    if (!window.matchMedia("(min-width: 1024px)").matches) return;
-    const controller = new AbortController();
-    fetch(apiUrl(`/api/trends?limit=${CHIP_COUNT}`), { signal: controller.signal })
-      .then((response) => (response.ok ? (response.json() as Promise<{ data: Chip[] }>) : null))
-      .then((payload) => {
-        if (payload?.data) setChips(payload.data.slice(0, CHIP_COUNT).map(({ keyword, slug }) => ({ keyword, slug })));
-      })
-      .catch(() => {
-        // 키워드를 못 받아도 패널은 로고·검색만으로 충분하다.
-      });
-    return () => controller.abort();
-  }, []);
+  // 키워드를 못 받아도(data 없음) 패널은 로고·검색만으로 충분하다.
+  const { data: chips = EMPTY_CHIPS } = useQuery({
+    queryKey: queryKeys.trends({ limit: CHIP_COUNT }),
+    queryFn: async ({ signal }): Promise<Chip[]> => {
+      // 좁은 화면에선 패널이 CSS로 숨겨지므로 요청하지 않는다.
+      if (!window.matchMedia("(min-width: 1024px)").matches) return EMPTY_CHIPS;
+      const payload = await fetchJson<{ data: Chip[] }>(apiUrl(`/api/trends?limit=${CHIP_COUNT}`), { signal });
+      return payload.data.slice(0, CHIP_COUNT).map(({ keyword, slug }) => ({ keyword, slug }));
+    },
+    staleTime: TRENDS_STALE_TIME,
+  });
 
   return (
     <div className="stage-aside-inner">

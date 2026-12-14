@@ -79,7 +79,9 @@ export async function fetchApi<T>(path: string, options: FetchOptions = {}): Pro
   if (!response.ok) {
     const message = (await readErrorMessage(response)) ?? `API request failed: ${response.status}`;
     if (response.status === 404) throw new ApiNotFoundError(message);
-    if (response.status === 429) throw new ApiRateLimitedError(message, parseRetryAfter(response));
+    if (response.status === 429) {
+      throw new ApiRateLimitedError(message, parseRetryAfter(response.headers.get("retry-after")));
+    }
     throw new ApiError(message, response.status);
   }
 
@@ -103,8 +105,8 @@ export async function fetchApiOr<T>(path: string, fallback: T, options: FetchOpt
 }
 
 /** `Retry-After`가 0 이상 정수 초일 때만 쓴다. HTTP-date 형식은 시계 차이 때문에 믿지 않고 null로 둔다. */
-function parseRetryAfter(response: Response): number | null {
-  const raw = response.headers.get("retry-after")?.trim();
+export function parseRetryAfter(value: string | null): number | null {
+  const raw = value?.trim();
   if (!raw || !/^\d+$/.test(raw)) return null;
   return Number(raw);
 }
