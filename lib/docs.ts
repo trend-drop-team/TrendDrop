@@ -9,6 +9,8 @@ export type DocEntry = {
 };
 
 export const docs: DocEntry[] = [
+  { slug: "admin-operations", title: "관리자 운영 절차", description: "관리자 지정·해제와 검증 절차", filePath: "admin-operations.md" },
+  { slug: "rate-limit-policy", title: "레이트리밋 정책과 점검", description: "사용자 한도·버스트 방어·공유 저장소·프록시 확인", filePath: "rate-limit-policy.md" },
   {
     slug: "ui-feature-roadmap",
     title: "UI/UX 기능 로드맵",

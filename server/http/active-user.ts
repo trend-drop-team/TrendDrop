@@ -2,13 +2,16 @@ import { getUserIdAndIssuedAt, type AuthRequest } from "./auth.ts";
 import { isSessionRevoked } from "../services/session.service.ts";
 
 /**
- * getUserId()의 폐기 인지(#94) 버전. Express 라우트(backend/server.ts)와 Next.js Route
- * Handler(app/api/**) 양쪽에서 이걸 쓴다 — 두 경로 모두 같은 td-session 쿠키 신뢰 모델을
- * 공유하므로 revocation 검사가 한쪽에만 걸리면 다른 쪽이 우회로가 된다.
+ * 백엔드가 td-session 서명·만료와 폐기를 함께 확인한다. Next는 이 함수를 호출하거나
+ * 세션을 해독하지 않고 백엔드 권한 API를 사용한다. 관리자 경계는 failClosed를 지정한다.
  */
-export async function getActiveUserId(request: AuthRequest): Promise<number | null> {
+export async function getActiveUserId(
+  request: AuthRequest,
+  options: { failClosed?: boolean } = {},
+  checkRevoked: typeof isSessionRevoked = isSessionRevoked,
+): Promise<number | null> {
   const decoded = getUserIdAndIssuedAt(request);
   if (!decoded) return null;
-  if (await isSessionRevoked(decoded.userId, decoded.issuedAt)) return null;
+  if (await checkRevoked(decoded.userId, decoded.issuedAt, options)) return null;
   return decoded.userId;
 }

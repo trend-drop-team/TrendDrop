@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
 
 import { getDb } from "../../db/index.ts";
 import {
@@ -10,6 +10,7 @@ import {
   trendSnapshots,
 } from "../../db/schema.ts";
 import { HAS_SNAPSHOTS, RUN_AT, SPARK_WINDOW } from "./shared.ts";
+import type { KeywordIdentity } from "../../types/api/keyword.ts";
 
 export type KeywordRow = {
   id: number;
@@ -21,6 +22,17 @@ export type KeywordRow = {
 
 /** slug로 키워드 조회. 없으면 null(존재 여부 판단은 service가 한다). */
 export async function dbFindKeywordBySlug(slug: string): Promise<KeywordRow | null> {
+  return findKeyword(eq(keywordsTable.slug, slug));
+}
+
+/** Stable identity lookup is separate from slug lookup, including numeric slugs. */
+export async function dbFindKeywordById(id: number): Promise<KeywordRow | null> {
+  // The database PK is int4. A larger safe JS integer cannot exist and must not overflow its SQL parameter.
+  if (!Number.isSafeInteger(id) || id <= 0 || id > 2_147_483_647) return null;
+  return findKeyword(eq(keywordsTable.id, id));
+}
+
+async function findKeyword(predicate: SQL): Promise<KeywordRow | null> {
   const [row] = await getDb()
     .select({
       id: keywordsTable.id,
@@ -31,9 +43,27 @@ export async function dbFindKeywordBySlug(slug: string): Promise<KeywordRow | nu
     })
     .from(keywordsTable)
     .leftJoin(categoriesTable, eq(keywordsTable.categoryId, categoriesTable.id))
-    .where(eq(keywordsTable.slug, slug))
+    .where(predicate)
     .limit(1);
 
+  return row ?? null;
+}
+
+export function dbKeywordIdentityBySlug(slug: string): Promise<KeywordIdentity | null> {
+  return findKeywordIdentity(eq(keywordsTable.slug, slug));
+}
+
+export async function dbKeywordIdentityById(id: number): Promise<KeywordIdentity | null> {
+  if (!Number.isSafeInteger(id) || id <= 0 || id > 2_147_483_647) return null;
+  return findKeywordIdentity(eq(keywordsTable.id, id));
+}
+
+/** One indexed lookup plus EXISTS; no detail snapshots, contents, categories, or history are loaded. */
+async function findKeywordIdentity(predicate: SQL): Promise<KeywordIdentity | null> {
+  const [row] = await getDb().select({ keywordId: keywordsTable.id, slug: keywordsTable.slug })
+    .from(keywordsTable).where(and(predicate,
+      sql`exists (select 1 from ${trendSnapshots} where ${trendSnapshots.keywordId} = ${keywordsTable.id})`))
+    .limit(1);
   return row ?? null;
 }
 

@@ -6,11 +6,12 @@ import { useSyncExternalStore } from "react";
 
 import { COMMAND_OPEN_EVENT } from "./command-palette";
 import { apiUrl } from "@/lib/api-url";
+import { trendPath } from "@/lib/keyword-url";
 import { TRENDS_STALE_TIME } from "@/lib/query/config";
 import { fetchJson } from "@/lib/query/fetch-json";
 import { queryKeys } from "@/lib/query/keys";
 
-type Chip = { keyword: string; slug: string };
+type Chip = { keyword: string; slug: string; keywordId?: number };
 
 const EMPTY_CHIPS: Chip[] = [];
 const WIDE_QUERY = "(min-width: 1024px)";
@@ -41,7 +42,7 @@ export default function StageAside() {
     queryKey: queryKeys.trends({ limit: CHIP_COUNT }),
     queryFn: async ({ signal }): Promise<Chip[]> => {
       const payload = await fetchJson<{ data: Chip[] }>(apiUrl(`/api/trends?limit=${CHIP_COUNT}`), { signal });
-      return payload.data.slice(0, CHIP_COUNT).map(({ keyword, slug }) => ({ keyword, slug }));
+      return payload.data.slice(0, CHIP_COUNT).map(({ keyword, slug, keywordId }) => ({ keyword, slug, keywordId }));
     },
     enabled: isWide,
     staleTime: TRENDS_STALE_TIME,
@@ -77,7 +78,7 @@ export default function StageAside() {
           <ul className="stage-chips">
             {chips.map((chip, index) => (
               <li key={chip.slug}>
-                <Link href={`/trend/${encodeURIComponent(chip.slug)}`} className="stage-chip">
+                <Link href={trendPath(chip.slug, chip.keywordId)} className="stage-chip">
                   <span className="stage-chip-rank">{index + 1}</span>
                   {chip.keyword}
                 </Link>

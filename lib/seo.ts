@@ -10,6 +10,8 @@ import type { KeywordDetail } from "@/types/api/keyword";
 import type { TrendRow } from "@/types/api/trend";
 
 import { SITE_DESCRIPTION, SITE_NAME } from "./site";
+import { trendPath } from "./keyword-url";
+export { trendPath } from "./keyword-url";
 
 export type JsonLd = Record<string, unknown>;
 
@@ -17,9 +19,6 @@ export type JsonLd = Record<string, unknown>;
 export const ITEM_LIST_LIMIT = 10;
 
 /** 상세 페이지 경로. 공유 버튼·사이트맵과 같은 인코딩을 쓴다. */
-export function trendPath(slug: string): string {
-  return `/trend/${encodeURIComponent(slug)}`;
-}
 
 /**
  * HTML `<script>` 본문에 넣어도 안전한 JSON 문자열.
@@ -62,7 +61,7 @@ export function trendListJsonLd(base: string, rows: readonly TrendRow[]): JsonLd
       "@type": "ListItem",
       position: index + 1,
       name: row.keyword,
-      url: `${base}${trendPath(row.slug)}`,
+      url: `${base}${trendPath(row.slug, row.keywordId)}`,
     })),
   };
 }
@@ -72,7 +71,7 @@ export function trendListJsonLd(base: string, rows: readonly TrendRow[]): JsonLd
  * 수집 시각은 API가 "n분 전" 같은 상대 표기로만 주므로 datePublished는 넣지 않는다(지어내지 않음).
  */
 export function trendDetailJsonLd(base: string, detail: KeywordDetail): JsonLd[] {
-  const url = `${base}${trendPath(detail.slug)}`;
+  const url = `${base}${trendPath(detail.slug, detail.keywordId)}`;
   const description = detail.summary.trim() || `${detail.keyword} — ${detail.category} 트렌드 ${detail.rank}위`;
 
   return [
