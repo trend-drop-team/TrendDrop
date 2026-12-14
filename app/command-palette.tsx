@@ -1,10 +1,14 @@
 "use client";
 
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { apiUrl } from "@/lib/api-url";
 import { trendPath } from "@/lib/keyword-url";
+import { CATEGORIES_STALE_TIME, TRENDS_STALE_TIME } from "@/lib/query/config";
+import { fetchJson } from "@/lib/query/fetch-json";
+import { queryKeys } from "@/lib/query/keys";
 import type { ApiResult } from "@/types/api/common";
 import type { CategoryRow } from "@/types/api/category";
 import type { TrendRow } from "@/types/api/trend";
@@ -36,10 +40,21 @@ type RemoteData = {
 /** 백엔드 한 번 왕복에 허용할 최대 시간 — lib/api-client.ts의 서버 쪽 타임아웃과 맞춘다. */
 const FETCH_TIMEOUT_MS = 8_000;
 
-async function fetchJson<T>(path: string): Promise<T> {
-  const response = await fetch(apiUrl(path), { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
-  if (!response.ok) throw new Error(`API request failed: ${response.status} (${path})`);
-  return response.json() as Promise<T>;
+// AbortSignal.any는 Safari 17.4·Chrome 116 이전에 없다 — 없으면 직접 묶는다.
+function withTimeout(signal: AbortSignal): AbortSignal {
+  const timeout = AbortSignal.timeout(FETCH_TIMEOUT_MS);
+  if (typeof AbortSignal.any === "function") return AbortSignal.any([signal, timeout]);
+
+  const controller = new AbortController();
+  const abort = (source: AbortSignal) => () => controller.abort(source.reason);
+  for (const source of [signal, timeout]) {
+    if (source.aborted) {
+      controller.abort(source.reason);
+      break;
+    }
+    source.addEventListener("abort", abort(source), { once: true });
+  }
+  return controller.signal;
 }
 
 /**
@@ -48,10 +63,22 @@ async function fetchJson<T>(path: string): Promise<T> {
  * /docs처럼 데이터가 필요 없는 페이지가 매 요청 DB를 치지 않게.
  * 하나가 실패해도 다른 쪽은 살리고, 실패한 쪽은 빈 목록으로 둔다.
  */
-async function loadPaletteData(): Promise<RemoteData> {
+async function loadPaletteData(queryClient: QueryClient): Promise<RemoteData> {
   const [categoryResult, trendResult] = await Promise.allSettled([
-    fetchJson<ApiResult<CategoryRow[]>>("/api/categories"),
-    fetchJson<ApiResult<TrendRow[]>>("/api/trends"),
+    queryClient.fetchQuery({
+      queryKey: queryKeys.categories,
+      queryFn: ({ signal }) =>
+        fetchJson<ApiResult<CategoryRow[]>>(apiUrl("/api/categories"), { signal: withTimeout(signal) }),
+      staleTime: CATEGORIES_STALE_TIME,
+      // 재시도마다 타임아웃이 새로 걸려 장애 시 로딩이 8초를 넘는다. 실패 후 다시 열면 그때 재요청한다.
+      retry: false,
+    }),
+    queryClient.fetchQuery({
+      queryKey: queryKeys.trends(),
+      queryFn: ({ signal }) => fetchJson<ApiResult<TrendRow[]>>(apiUrl("/api/trends"), { signal: withTimeout(signal) }),
+      staleTime: TRENDS_STALE_TIME,
+      retry: false,
+    }),
   ]);
 
   if (categoryResult.status === "rejected" && trendResult.status === "rejected") {
@@ -102,6 +129,7 @@ const EMPTY_KEYWORDS: PaletteKeyword[] = [];
 
 export default function CommandPalette({ docs }: Props) {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const pathname = usePathname() ?? "/";
 
   const [open, setOpen] = useState(false);
@@ -165,7 +193,7 @@ export default function CommandPalette({ docs }: Props) {
     requestedRef.current = true;
     setLoading(true);
 
-    loadPaletteData()
+    loadPaletteData(queryClient)
       .then((data) => setRemote(data))
       .catch((error: unknown) => {
         console.error("[command-palette] 검색 데이터를 불러오지 못했습니다:", error);
@@ -173,7 +201,7 @@ export default function CommandPalette({ docs }: Props) {
         requestedRef.current = false;
       })
       .finally(() => setLoading(false));
-  }, []);
+  }, [queryClient]);
 
   const openPalette = useCallback(() => {
     setQuery("");
@@ -330,7 +358,7 @@ export default function CommandPalette({ docs }: Props) {
               lastKind = result.kind;
 
               return (
-                <li key={result.id} className="cmdk-item-wrap">
+                <li key={result.id} className="cmdk-item-wrap" role="presentation">
                   {showGroup && (
                     <p className="cmdk-group" aria-hidden="true">
                       {GROUP_LABEL[result.kind]}

@@ -1,8 +1,11 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { apiUrl } from "@/lib/api-url";
+
+import { authMeQuery } from "@/lib/query/auth";
 
 type Provider = "kakao" | "google";
 
@@ -48,11 +51,11 @@ export default function LoginPanel() {
   );
   const notice = message || (hasErrorParam ? "로그인에 실패했습니다. 잠시 후 다시 시도해 주세요." : "");
 
+  // 헤더와 같은 쿼리라 /login에서 auth/me를 한 번만 부른다. 이미 로그인돼 있으면 홈으로 보낸다.
+  const { data: user } = useQuery(authMeQuery());
   useEffect(() => {
-    fetch(apiUrl("/api/auth/me"), { credentials: "include", cache: "no-store" })
-      .then((response) => { if (response.ok) router.replace("/"); })
-      .catch(() => undefined);
-  }, [router]);
+    if (user) router.replace("/");
+  }, [user, router]);
 
   function startLogin(provider: Provider) {
     const url = getAuthUrl(provider);

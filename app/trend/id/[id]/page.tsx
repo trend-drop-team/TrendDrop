@@ -1,6 +1,5 @@
 import { notFound } from "next/navigation";
-import { keywordMetadata, renderTrendDetail } from "../../detail-view";
-import { fetchKeywordDetail } from "../../[slug]/detail";
+import { loadKeywordMetadata, renderTrendDetail } from "../../detail-view";
 import { validKeywordId } from "@/lib/keyword-url";
 
 export const dynamic = "force-dynamic";
@@ -10,7 +9,7 @@ function parseId(value: string) {
 }
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const id = parseId((await params).id);
-  return keywordMetadata((await fetchKeywordDetail("", id)).detail);
+  return loadKeywordMetadata("", id);
 }
 export default async function TrendIdPage({ params }: { params: Promise<{ id: string }> }) {
   return renderTrendDetail("", parseId((await params).id));

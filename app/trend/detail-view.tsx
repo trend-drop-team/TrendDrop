@@ -5,8 +5,8 @@ import AdSlot from "@/app/ad-slot";
 import { ADSENSE_SLOT_DETAIL } from "@/lib/adsense";
 import StaleCacheWriter from "@/app/stale-cache-writer";
 import { isEchoOfKeyword, sourceLabel } from "@/lib/source-label";
-import { fetchApi } from "@/lib/api-client";
-import { ApiNotFoundError } from "@/lib/api-client";
+import { ApiRateLimitedError } from "@/lib/api-client";
+import RateLimitedNotice from "@/app/rate-limited-notice";
 import ShareButton from "@/app/share-button";
 import ShareCardButton from "@/app/share-card-button";
 import { dateTimeLabel } from "@/lib/utils/date";
@@ -14,13 +14,16 @@ import KakaoShareButton from "@/app/kakao-share-button";
 import { trendDetailJsonLd, trendPath } from "@/lib/seo";
 import { SITE_NAME, siteUrl } from "@/lib/site";
 import JsonLd from "@/app/json-ld";
+import { pickWhyLine, newsBelowLine, splitRelated } from "@/lib/why-line";
 import type { KeywordDetail } from "@/types/api/keyword";
 
 import BackLink from "./back-link";
+import NewsAge from "./news-age";
 import RelatedSources from "./source-card";
 import StreamingSummary from "./streaming-summary";
 import "./trend.css";
 import { fetchKeywordDetail } from "./[slug]/detail";
+import { classifyDetailError } from "./detail-error";
 
 
 /** 카톡·슬랙 미리보기는 두 줄쯤에서 잘린다 — 순위/상승률 같은 사실을 앞에 둔다. */
@@ -48,6 +51,21 @@ export function keywordMetadata(detail: KeywordDetail): Metadata {
     openGraph: { type: "article", title: `${title} · ${SITE_NAME}`, description, url },
     twitter: { card: "summary_large_image", title: `${title} · ${SITE_NAME}`, description },
   };
+}
+
+/** 상세 페이지의 generateMetadata 공용 — 없는 키워드·일시 제한을 본문과 같은 기준으로 처리한다. */
+export async function loadKeywordMetadata(slug: string, keywordId?: number): Promise<Metadata> {
+  try {
+    return keywordMetadata((await fetchKeywordDetail(slug, keywordId)).detail);
+  } catch (error) {
+    const kind = classifyDetailError(error);
+    // 404 화면에 엉뚱한 제목·og 태그가 붙는 걸 막는다.
+    if (kind === "not-found") notFound();
+    // 일시 제한 안내 화면이 검색 결과에 남지 않도록 최소 메타데이터만 내고 색인을 막는다.
+    // 루트 title.template이 서비스명을 한 번 더 붙이지 않게 absolute로 둔다.
+    if (kind === "rate-limited") return { title: { absolute: SITE_NAME }, robots: { index: false } };
+    throw error;
+  }
 }
 
 function Spark({ series, days }: { series: number[]; days: string[] }) {
@@ -190,13 +208,22 @@ export async function renderTrendDetail(slug: string, keywordId?: number) {
     detail = result.detail;
     source = result.source;
   } catch (error) {
-    if (error instanceof ApiNotFoundError) notFound();
+    if (classifyDetailError(error) === "not-found") notFound();
+    if (error instanceof ApiRateLimitedError) {
+      return <RateLimitedNotice cacheKey={`trend:${keywordId ? `id/${keywordId}` : slug}`} retryAfterSeconds={error.retryAfterSeconds} />;
+    }
     throw error;
   }
 
   // 감지 채널 중 근거(reasons) 출처에 이미 나온 것은 근거 목록이 말해 주므로, 빠진 채널만 한 줄로 덧붙인다.
   const reasonSources = new Set(detail.reasons.map((reason) => reason.source));
   const extraChannels = detail.channels.filter((channel) => !reasonSources.has(channel));
+
+  const { news, evidence } = splitRelated(detail.related);
+  const whyLine = pickWhyLine(detail);
+  const listedNews = newsBelowLine(news, whyLine);
+  const hasWhyBody = detail.summary || detail.reasons.length > 0 || detail.timeline.length > 0;
+  const showWhy = Boolean(whyLine) || news.length > 0 || Boolean(hasWhyBody);
 
   const staleSummary = {
     heading: "마지막으로 확인된 상세",
@@ -210,7 +237,7 @@ export async function renderTrendDetail(slug: string, keywordId?: number) {
   };
 
   return (
-    <div className="td">
+    <main className="td">
       {/* 검색 결과용 기사·이동 경로 구조화 데이터(#140). 샘플(mock) 상세는 색인 대상으로 내보내지 않는다. */}
       {source !== "mock" && <JsonLd data={trendDetailJsonLd(siteUrl(), detail)} />}
       <StaleCacheWriter cacheKey={`trend:${keywordId ? `id/${keywordId}` : slug}`} summary={staleSummary} />
@@ -242,6 +269,51 @@ export async function renderTrendDetail(slug: string, keywordId?: number) {
           <p className="td-kicker">{detail.category}</p>
           <h1 className="td-title">{detail.keyword}</h1>
         </section>
+
+        {showWhy && (
+          <section className="td-panel">
+            <p className="td-eyebrow">왜 뜨나</p>
+            {whyLine && (
+              <p className="td-why-line">
+                {whyLine.kind === "news" && <span className="td-why-line-label">관련 기사</span>}
+                {whyLine.text}
+                {whyLine.kind === "news" && whyLine.publisher && (
+                  <span className="td-why-line-publisher">{whyLine.publisher}</span>
+                )}
+              </p>
+            )}
+            {listedNews.length > 0 && (
+              <ul className="td-news-list">
+                {listedNews.map((item, index) => (
+                  <li className="td-news-item" key={`${item.url}-${index}`}>
+                    <a className="td-news-link" href={item.url} target="_blank" rel="noopener noreferrer">
+                      {item.title}
+                    </a>
+                    {(item.publisher || item.publishedAt) && (
+                      <p className="td-news-meta">
+                        {item.publisher}
+                        {item.publisher && item.publishedAt && " · "}
+                        {item.publishedAt && <NewsAge publishedAt={item.publishedAt} />}
+                      </p>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {detail.summary && <StreamingSummary text={detail.summary} />}
+            <WhyList detail={detail} />
+            {extraChannels.length > 0 && (
+              <p className="td-why-channels">그 밖의 감지 채널 · {extraChannels.map(sourceLabel).join(", ")}</p>
+            )}
+          </section>
+        )}
+
+        {evidence.length > 0 && (
+          <section className="td-panel">
+            <h2 className="td-h2">근거 콘텐츠</h2>
+            <RelatedSources items={evidence} />
+          </section>
+        )}
 
         <section className="td-metrics" aria-label="핵심 지표">
           <div className="td-stat">
@@ -278,25 +350,6 @@ export async function renderTrendDetail(slug: string, keywordId?: number) {
           </section>
         )}
 
-        {(detail.summary || detail.reasons.length > 0 || detail.timeline.length > 0) && (
-          <section className="td-panel">
-            <p className="td-eyebrow">왜 뜨나</p>
-            {/* 요약이 비면 AI 요약 블록 전체를 숨긴다 — 빈 배지/자리만 남지 않게. */}
-            {detail.summary && <StreamingSummary text={detail.summary} />}
-            <WhyList detail={detail} />
-            {extraChannels.length > 0 && (
-              <p className="td-why-channels">그 밖의 감지 채널 · {extraChannels.map(sourceLabel).join(", ")}</p>
-            )}
-          </section>
-        )}
-
-        {detail.related.length > 0 && (
-          <section className="td-panel">
-            <h2 className="td-h2">근거 콘텐츠</h2>
-            <RelatedSources items={detail.related} />
-          </section>
-        )}
-
         {detail.keywords.length > 0 && (
           <section className="td-panel">
             <h2 className="td-h2">연관 키워드</h2>
@@ -317,6 +370,6 @@ export async function renderTrendDetail(slug: string, keywordId?: number) {
           {source === "mock" && " · 데이터는 예시(mock)입니다"}
         </footer>
       </div>
-    </div>
+    </main>
   );
 }

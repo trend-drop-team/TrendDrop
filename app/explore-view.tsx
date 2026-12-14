@@ -1,44 +1,40 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
 import { PENDING_CATEGORY_KEY } from "@/app/command-palette";
 import { apiUrl } from "@/lib/api-url";
 import { keywordApiPath } from "@/lib/keyword-url";
+import { HISTORY_STALE_TIME } from "@/lib/query/config";
+import { fetchJson } from "@/lib/query/fetch-json";
+import { queryKeys } from "@/lib/query/keys";
 import type { HistoryPoint } from "@/types/api/keyword";
 
 type Column = { clock: string; label: string; isLatest: boolean };
 type KeywordOption = { keywordId?: number; keyword: string; slug: string; category: string; rank: number };
 
+const EMPTY_SERIES: HistoryPoint[] = [];
+
 /** A/B 비교용 순위 궤적을 `GET /api/keywords/:slug/history`에서 가져온다. */
 function useKeywordHistory(slug: string, windowHours: number, keywordId?: number): HistoryPoint[] {
-  // 어느 slug의 응답인지 함께 들고 있다가, 요청 중인 키워드와 다르면 빈 배열을 반환한다.
-  // (이전 키워드의 궤적을 새 키워드의 선으로 잠깐 그리는 걸 막는다.)
-  const [loaded, setLoaded] = useState<{ slug: string; series: HistoryPoint[] }>({
-    slug: "",
-    series: [],
+  // 키가 slug별이라 이전 키워드의 궤적이 새 키워드의 선으로 잠깐 그려지지 않는다.
+  // 실패하면 data가 없어 해당 선만 비워 둔다 — 차트 전체를 죽이지 않는다.
+  const { data } = useQuery({
+    queryKey: queryKeys.keywordHistory(slug, windowHours, keywordId),
+    queryFn: async ({ signal }) => {
+      const payload = await fetchJson<{ data: HistoryPoint[] }>(
+        apiUrl(`${keywordApiPath(slug, keywordId)}/history?window=${windowHours}h`),
+        { signal },
+      );
+      return payload.data;
+    },
+    enabled: Boolean(slug),
+    staleTime: HISTORY_STALE_TIME,
   });
 
-  useEffect(() => {
-    if (!slug) return;
-
-    const controller = new AbortController();
-
-    fetch(apiUrl(`${keywordApiPath(slug, keywordId)}/history?window=${windowHours}h`), {
-      signal: controller.signal,
-    })
-      .then((response) => (response.ok ? response.json() : Promise.reject(response.status)))
-      .then((payload: { data: HistoryPoint[] }) => setLoaded({ slug, series: payload.data }))
-      // 실패하면 해당 선만 비워 둔다 — 차트 전체를 죽이지 않는다.
-      .catch(() => {
-        if (!controller.signal.aborted) setLoaded({ slug, series: [] });
-      });
-
-    return () => controller.abort();
-  }, [slug, windowHours, keywordId]);
-
-  return loaded.slug === slug ? loaded.series : [];
+  return data ?? EMPTY_SERIES;
 }
 
 type Props = {

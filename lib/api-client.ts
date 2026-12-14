@@ -1,4 +1,5 @@
 import { apiUrl } from "@/lib/api-url";
+import { ApiError, ApiNotFoundError, ApiRateLimitedError, parseRetryAfter } from "@/lib/api-errors";
 import { signBackendRequest } from "@/lib/backend-request";
 
 /**
@@ -18,27 +19,6 @@ const TIMEOUT_MS = 8_000;
  * 매 요청마다 프론트 → 백엔드 → DB를 왕복할 이유가 없다.
  */
 const REVALIDATE_SECONDS = 60;
-
-export class ApiError extends Error {
-  readonly status: number;
-
-  constructor(message: string, status: number) {
-    super(message);
-    this.name = "ApiError";
-    this.status = status;
-  }
-}
-
-/**
- * 대상이 없다 — 장애가 아니라 정상적인 답이다.
- * 화면은 이걸 잡아 `notFound()`로 보낸다(에러 바운더리로 새지 않게).
- */
-export class ApiNotFoundError extends ApiError {
-  constructor(message = "not found") {
-    super(message, 404);
-    this.name = "ApiNotFoundError";
-  }
-}
 
 type FetchOptions = {
   /** 초 단위 재검증 주기. 0이면 매 요청 새로 가져온다. */
@@ -71,6 +51,9 @@ export async function fetchApi<T>(path: string, options: FetchOptions = {}): Pro
   if (!response.ok) {
     const message = (await readErrorMessage(response)) ?? `API request failed: ${response.status}`;
     if (response.status === 404) throw new ApiNotFoundError(message);
+    if (response.status === 429) {
+      throw new ApiRateLimitedError(message, parseRetryAfter(response.headers.get("retry-after")));
+    }
     throw new ApiError(message, response.status);
   }
 
@@ -102,3 +85,5 @@ async function readErrorMessage(response: Response): Promise<string | null> {
     return null;
   }
 }
+
+export { ApiError, ApiNotFoundError, ApiRateLimitedError, parseRetryAfter };
