@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
-import { formatRelativeMinutes, readStaleCache, type StaleCacheItem } from "@/lib/stale-cache";
+import StaleCachePanel from "@/app/stale-cache-panel";
 
 const RETRY_HINT_SECONDS = "10~20초";
 // 세그먼트 재마운트마다 컴포넌트 state는 날아가므로, 반복 실패 판단은 모듈 스코프
@@ -41,20 +41,11 @@ export default function AppError({
 
   const pathname = usePathname() ?? "/";
   const cacheKey = cacheKeyFor(pathname);
-  const [stale, setStale] = useState<{ heading: string; items: StaleCacheItem[]; agoLabel: string } | null>(null);
 
   useEffect(() => {
     // 서버 컴포넌트에서 난 에러는 클라이언트에 digest만 오므로, 원인 추적은 서버 로그와 digest를 맞춰 본다.
     console.error("[page error]", error.digest ?? "", error);
   }, [error]);
-
-  useEffect(() => {
-    // localStorage는 클라이언트에만 있으므로, 서버 렌더/최초 클라이언트 렌더 결과가 같도록
-    // 마운트 후 이펙트에서만 읽는다 — 렌더 중에 읽으면 하이드레이션 불일치가 난다.
-    const cached = cacheKey ? readStaleCache(cacheKey) : null;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 위 이유로 렌더 중 계산이 불가능하다.
-    setStale(cached ? { heading: cached.heading, items: cached.items, agoLabel: formatRelativeMinutes(cached.savedAt) } : null);
-  }, [cacheKey]);
 
   function retryNow() {
     retryAttempts += 1;
@@ -106,27 +97,7 @@ export default function AppError({
           </div>
         </section>
 
-        {stale && stale.items.length > 0 && (
-          <section className="panel watchlist-panel">
-            <div className="panel-heading">
-              <div>
-                <p className="section-kicker">CACHED · {stale.agoLabel}</p>
-                <h3>{stale.heading}</h3>
-              </div>
-            </div>
-            <ul className="watchlist">
-              {stale.items.map((item, index) => (
-                <li key={`${item.primary}-${index}`}>
-                  <div className="watch-keyword">
-                    <strong>{item.primary}</strong>
-                    {item.secondary && <p className="watch-meta">{item.secondary}</p>}
-                  </div>
-                  {item.trailing && <span className="watch-score">{item.trailing}</span>}
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
+        <StaleCachePanel cacheKey={cacheKey} />
       </main>
     </div>
   );

@@ -82,7 +82,7 @@
 .ui-chip[aria-pressed="true"] {
   border-color: var(--accent);
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 700;
 }
 
@@ -118,7 +118,7 @@
 
 .ui-badge-up {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .ui-badge-down {
@@ -128,7 +128,7 @@
 
 .ui-badge-new {
   background: var(--accent-2-soft);
-  color: var(--accent-2);
+  color: var(--accent-2-text);
 }
 
 .ui-stat {
@@ -162,7 +162,7 @@
   font-size: 0.8rem;
   font-weight: 700;
   letter-spacing: 0;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .ui-section-heading {

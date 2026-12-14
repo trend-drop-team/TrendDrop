@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 
 import ExploreView from "@/app/explore-view";
+import RateLimitedNotice from "@/app/rate-limited-notice";
 import SampleDataBadge from "@/app/sample-data-badge";
 import StaleCacheWriter from "@/app/stale-cache-writer";
-import { fetchApi } from "@/lib/api-client";
+import { ApiRateLimitedError, fetchApi } from "@/lib/api-client";
 import { SITE_NAME } from "@/lib/site";
 import type { ApiResult } from "@/types/api/common";
 import type { HeatmapPayload } from "@/types/api/heatmap";
@@ -40,11 +41,25 @@ export const metadata: Metadata = {
   },
 };
 
+/** 429만 값으로 돌려주고(장애가 아니라 안내 대상) 나머지 에러는 에러 바운더리로 그대로 보낸다. */
+async function loadExploreData() {
+  try {
+    return await Promise.all([
+      fetchApi<ApiResult<HeatmapPayload>>(`/api/explore/heatmap?window=${WINDOW_HOURS}h`),
+      fetchApi<ApiResult<TimelineSnapshot[]>>("/api/trends/timeline"),
+    ]);
+  } catch (error) {
+    if (error instanceof ApiRateLimitedError) return error;
+    throw error;
+  }
+}
+
 export default async function ExplorePage() {
-  const [heatmapResult, timelineResult] = await Promise.all([
-    fetchApi<ApiResult<HeatmapPayload>>(`/api/explore/heatmap?window=${WINDOW_HOURS}h`),
-    fetchApi<ApiResult<TimelineSnapshot[]>>("/api/trends/timeline"),
-  ]);
+  const loaded = await loadExploreData();
+  if (loaded instanceof ApiRateLimitedError) {
+    return <RateLimitedNotice cacheKey="explore" retryAfterSeconds={loaded.retryAfterSeconds} />;
+  }
+  const [heatmapResult, timelineResult] = loaded;
 
   const { columns, categories, matrix } = heatmapResult.data;
 

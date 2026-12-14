@@ -1,9 +1,13 @@
 "use client";
 
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+
+import { authApiBase, authMeQuery } from "@/lib/query/auth";
+import { queryKeys } from "@/lib/query/keys";
 
 import { COMMAND_OPEN_EVENT } from "./command-palette";
 import ThemeToggle from "./theme-toggle";
@@ -88,23 +92,21 @@ function isActive(pathname: string, href: string): boolean {
 
 export default function AppNav({ showDocsNav }: { showDocsNav: boolean }) {
   const pathname = usePathname() ?? "/";
-  const [user, setUser] = useState<{ name?: string | null; email: string } | null>(null);
+  const queryClient = useQueryClient();
+  const apiBase = authApiBase();
+  const { data: user = null } = useQuery(authMeQuery(apiBase));
   const [open, setOpen] = useState(false);
   const navItems = showDocsNav ? [...NAV_ITEMS, DOCS_NAV_ITEM] : NAV_ITEMS;
 
+  // 앱 헤더는 페이지를 옮겨도 언마운트되지 않아 useQuery만으로는 이동 시 재검증이 일어나지 않는다.
+  // prefetchQuery는 신선하면 건너뛰고 낡았을 때만 가져온다.
   useEffect(() => {
-    const apiUrl = process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "");
-    if (!apiUrl) return;
-    fetch(`${apiUrl}/api/auth/me`, { credentials: "include" })
-      .then((response) => response.ok ? response.json() as Promise<{ data?: { name?: string | null; email: string } }> : null)
-      .then((payload) => { if (payload?.data) setUser(payload.data); })
-      .catch(() => undefined);
-  }, [pathname]);
+    if (apiBase) void queryClient.prefetchQuery(authMeQuery(apiBase));
+  }, [pathname, apiBase, queryClient]);
 
   async function logout() {
-    const apiUrl = process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "");
-    if (apiUrl) await fetch(`${apiUrl}/api/auth/logout`, { method: "POST", credentials: "include" }).catch(() => undefined);
-    setUser(null);
+    if (apiBase) await fetch(`${apiBase}/api/auth/logout`, { method: "POST", credentials: "include" }).catch(() => undefined);
+    queryClient.setQueryData(queryKeys.authMe, null);
     setOpen(false);
     window.location.assign("/login");
   }

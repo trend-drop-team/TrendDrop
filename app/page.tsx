@@ -3,9 +3,10 @@ import type { Metadata } from "next";
 import JsonLd from "@/app/json-ld";
 import Onboarding from "@/app/onboarding";
 import RankingBoard from "@/app/ranking-board";
+import RateLimitedNotice from "@/app/rate-limited-notice";
 import SampleDataBadge from "@/app/sample-data-badge";
 import StaleCacheWriter from "@/app/stale-cache-writer";
-import { fetchApi } from "@/lib/api-client";
+import { ApiRateLimitedError, fetchApi } from "@/lib/api-client";
 import { trendListJsonLd, websiteJsonLd } from "@/lib/seo";
 import { siteUrl } from "@/lib/site";
 import type { ApiResult } from "@/types/api/common";
@@ -25,12 +26,26 @@ export const metadata: Metadata = {
   alternates: { canonical: "/" },
 };
 
+/** 429만 값으로 돌려주고(장애가 아니라 안내 대상) 나머지 에러는 에러 바운더리로 그대로 보낸다. */
+async function loadHomeData() {
+  try {
+    return await Promise.all([
+      fetchApi<ApiResult<CategoryRow[]>>("/api/categories"),
+      fetchApi<ApiResult<TimelineSnapshot[]>>("/api/trends/timeline"),
+      fetchApi<ApiResult<TrendRow[]>>("/api/trends?period=daily"),
+    ]);
+  } catch (error) {
+    if (error instanceof ApiRateLimitedError) return error;
+    throw error;
+  }
+}
+
 export default async function HomePage() {
-  const [categoryResult, timelineResult, dailyResult] = await Promise.all([
-    fetchApi<ApiResult<CategoryRow[]>>("/api/categories"),
-    fetchApi<ApiResult<TimelineSnapshot[]>>("/api/trends/timeline"),
-    fetchApi<ApiResult<TrendRow[]>>("/api/trends?period=daily"),
-  ]);
+  const loaded = await loadHomeData();
+  if (loaded instanceof ApiRateLimitedError) {
+    return <RateLimitedNotice cacheKey="home" retryAfterSeconds={loaded.retryAfterSeconds} />;
+  }
+  const [categoryResult, timelineResult, dailyResult] = loaded;
 
   const categories = categoryResult.data.map((category) => category.name);
   const snapshots = timelineResult.data;
