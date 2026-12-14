@@ -13,6 +13,8 @@ import ShareButton from "@/app/share-button";
 import ShareCardButton from "@/app/share-card-button";
 import KakaoShareButton from "@/app/kakao-share-button";
 import { ADSENSE_SLOT_FEED } from "@/lib/adsense";
+import { categoryColor } from "@/lib/category-color";
+import { formatCompactPercent } from "@/lib/format-growth";
 import { isStale, relativeTime } from "@/lib/utils/date";
 import { getRankDelta } from "@/lib/utils/rank";
 import type { TimelineSnapshot, TrendRow } from "@/types/api/trend";
@@ -48,7 +50,8 @@ const FLIP_MS = 520;
 const FLIP_EASING = "cubic-bezier(0.34, 1.56, 0.64, 1)";
 const PULL_THRESHOLD = 70;
 const SAVED_KEY = "td-saved-keywords";
-const PREVIEW_DELAY_MS = 250;
+/** 처음 보이는 행 수 — 나머지는 "더 보기"로 편다. */
+const COLLAPSED_COUNT = 10;
 /** 관심 키워드 "급상승" 판정: NEW이거나 5계단 이상 상승. */
 const SURGE_JUMP = 5;
 
@@ -195,15 +198,19 @@ export default function RankingBoard({ snapshots, daily, categories, latestColle
   const [saved, setSaved] = useState<string[]>([]);
   const [interests, setInterests] = useState<string[]>([]);
   const [myFeed, setMyFeed] = useState(false);
-  const [hovered, setHovered] = useState<string | null>(null);
+  // 한 번에 하나만 펼친다.
+  const [openKeyword, setOpenKeyword] = useState<string | null>(null);
+  // 더 보기가 펼쳐진 필터 키. 키가 달라지면 아래 렌더 중 비교에서 비워 접힘으로 돌아간다.
+  const [expandedFilterKey, setExpandedFilterKey] = useState<string | null>(null);
+  const [seenFilterKey, setSeenFilterKey] = useState<string | null>(null);
 
   const containerRef = useRef<HTMLElement | null>(null);
   const rowRefs = useRef(new Map<string, HTMLLIElement>());
   const prevRects = useRef(new Map<string, DOMRect>());
+  const prevListKey = useRef<string | null>(null);
   const isFirstLayout = useRef(true);
   const pullRef = useRef(0);
   const pendingScroll = useRef<string | null>(null);
-  const hoverTimer = useRef<number | null>(null);
 
   const isRealtime = period === "realtime";
   const snapshot = snapshots[snapshotIndex];
@@ -240,17 +247,17 @@ export default function RankingBoard({ snapshots, daily, categories, latestColle
     [saved, rowByKeyword],
   );
 
-  // 24시간 집계로 바꿔도 티커는 비우지 않는다 — 비우면 영역이 사라졌다 생기며 깜빡인다(#143).
-  // 그때는 스크럽한 과거 시점이 아니라 최신 시점의 하이라이트를 흐리게 둔다.
-  const tickerItems = isRealtime ? snapshot.ticker : (snapshots[latestIndex]?.ticker ?? []);
-
-  const summary = useMemo(() => {
-    const newCount = visible.filter((row) => getRankDelta(row).kind === "new").length;
-    const topGrowth = visible.reduce((max, row) => Math.max(max, growthValue(row.growth)), 0);
-    return { tracked: visible.length, newCount, topGrowth };
-  }, [visible]);
-
   const listKey = `${period}-${isRealtime ? snapshotIndex : "daily"}-${category}`;
+  const filterKey = `${period}|${category}|${myFeed ? "feed" : "all"}`;
+  // 렌더 중 setState는 React가 허용하는 "파생 상태 리셋" 패턴이다. effect로 하면 접힘이 한 프레임 늦는다.
+  // scrollToKeyword가 필터를 풀면서 새 키로 미리 펼쳐 둔 경우(expandedFilterKey === filterKey)는 보존한다.
+  if (seenFilterKey !== filterKey) {
+    setSeenFilterKey(filterKey);
+    setOpenKeyword(null);
+    if (expandedFilterKey !== filterKey) setExpandedFilterKey(null);
+  }
+  const showAll = expandedFilterKey === filterKey;
+  const shownRows = showAll ? visible : visible.slice(0, COLLAPSED_COUNT);
 
   const router = useRouter();
 
@@ -275,14 +282,13 @@ export default function RankingBoard({ snapshots, daily, categories, latestColle
   }, []);
 
   /* --- LIVE: 최신 시점에 머물며 주기적으로 서버 데이터를 다시 받는다 --- */
-  /* 프리뷰가 열려 있는 동안(=행 호버 중)엔 갱신을 미룬다 — 행이 밑으로 사라지며 프리뷰가 붕 뜨는 것 방지. */
   useEffect(() => {
-    if (!live || !isRealtime || hovered !== null) return;
+    if (!live || !isRealtime) return;
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") router.refresh();
     }, LIVE_REFRESH_MS);
     return () => window.clearInterval(timer);
-  }, [live, isRealtime, router, hovered]);
+  }, [live, isRealtime, router]);
 
   /* --- 타임랩스 재생: 현재 지점부터 1.2초 간격으로 진행, 최신에 닿으면 자동 정지 --- */
   useEffect(() => {
@@ -370,25 +376,6 @@ export default function RankingBoard({ snapshots, daily, categories, latestColle
     });
   }, []);
 
-  /* --- 호버 프리뷰: 250ms 지연 후 표시. 타임랩스 재생 중엔 억제. --- */
-  const openPreview = useCallback(
-    (keyword: string) => {
-      if (playing) return;
-      if (!window.matchMedia("(hover: hover)").matches) return;
-      if (hoverTimer.current) window.clearTimeout(hoverTimer.current);
-      hoverTimer.current = window.setTimeout(() => setHovered(keyword), PREVIEW_DELAY_MS);
-    },
-    [playing],
-  );
-
-  const closePreview = useCallback(() => {
-    if (hoverTimer.current) {
-      window.clearTimeout(hoverTimer.current);
-      hoverTimer.current = null;
-    }
-    setHovered(null);
-  }, []);
-
   /* --- FLIP: 이전 위치 → 새 위치로 미끄러지듯 이동 --- */
   useIsomorphicLayoutEffect(() => {
     const nextRects = new Map<string, DOMRect>();
@@ -396,7 +383,11 @@ export default function RankingBoard({ snapshots, daily, categories, latestColle
       nextRects.set(key, element.getBoundingClientRect());
     });
 
-    if (isFirstLayout.current) {
+    // 펼침·더 보기로 레이아웃만 바뀐 경우엔 기준 위치만 다시 잰다 — 슬라이드·"새 행" 플래시를 내지 않는다.
+    const layoutOnly = prevListKey.current === listKey;
+    prevListKey.current = listKey;
+
+    if (isFirstLayout.current || layoutOnly) {
       isFirstLayout.current = false;
       prevRects.current = nextRects;
       return;
@@ -435,22 +426,23 @@ export default function RankingBoard({ snapshots, daily, categories, latestColle
     }
 
     prevRects.current = nextRects;
-  }, [listKey]);
+  }, [listKey, openKeyword, showAll, myFeed]);
 
-  /* --- 티커에서 필터에 가려진 키워드를 눌렀을 때, 필터 해제 후 스크롤 --- */
+  /* --- 필터·접힘에 가려진 키워드를 눌렀을 때, 풀어 준 뒤 스크롤 --- */
   useEffect(() => {
     const keyword = pendingScroll.current;
     if (!keyword) return;
+    // 찾았든 못 찾았든 한 번 시도하면 비운다 — 남겨 두면 이후 렌더에서 엉뚱하게 스크롤된다.
+    pendingScroll.current = null;
     const element = rowRefs.current.get(keyword);
     if (!element) return;
 
-    pendingScroll.current = null;
     element.scrollIntoView({
       behavior: prefersReducedMotion() ? "auto" : "smooth",
       block: "center",
     });
     flash(element, "is-flash-new");
-  }, [listKey]);
+  }, [listKey, showAll, myFeed]);
 
   const scrollToKeyword = useCallback((keyword: string) => {
     const element = rowRefs.current.get(keyword);
@@ -462,10 +454,19 @@ export default function RankingBoard({ snapshots, daily, categories, latestColle
       flash(element, "is-flash-new");
       return;
     }
-    // 카테고리 필터에 가려져 있으면 필터를 풀고 다음 렌더에서 스크롤한다.
+    // 접힌 행이면 펼치고, 필터(카테고리·내 피드)에 가려져 있으면 필터를 풀고 다음 렌더에서 스크롤한다.
+    if (visible.some((row) => row.keyword === keyword)) {
+      pendingScroll.current = keyword;
+      setExpandedFilterKey(filterKey);
+      return;
+    }
+    const allIndex = rows.findIndex((row) => row.keyword === keyword);
+    if (allIndex < 0) return;
     pendingScroll.current = keyword;
+    setMyFeed(false);
     setCategory("전체");
-  }, []);
+    if (allIndex >= COLLAPSED_COUNT) setExpandedFilterKey(`${period}|전체|all`);
+  }, [visible, rows, filterKey, period]);
 
   /* --- 풀 투 리프레시 (터치 기기, 실시간 모드에서만) --- */
   useEffect(() => {
@@ -531,6 +532,7 @@ export default function RankingBoard({ snapshots, daily, categories, latestColle
   // 스크럽은 사용자 의도가 명확하므로 LIVE와 재생을 모두 끈다.
   const handleScrub = (event: React.ChangeEvent<HTMLInputElement>) => {
     setSnapshotIndex(Number(event.target.value));
+    setOpenKeyword(null);
     setLive(false);
     setPlaying(false);
   };
@@ -542,6 +544,7 @@ export default function RankingBoard({ snapshots, daily, categories, latestColle
       return;
     }
     setLive(false);
+    setOpenKeyword(null);
     if (snapshotIndex >= latestIndex) setSnapshotIndex(0);
     setPlaying(true);
   };
@@ -685,7 +688,7 @@ export default function RankingBoard({ snapshots, daily, categories, latestColle
       </div>
 
       {/*
-        타임머신·티커는 실시간 전용이지만 24시간 집계 중에도 자리를 지킨다 — 흐리게 + inert.
+        타임머신은 실시간 전용이지만 24시간 집계 중에도 자리를 지킨다 — 흐리게 + inert.
         조건부로 빼면 기간을 바꿀 때마다 막대 영역이 사라졌다 생기며 레이아웃이 출렁인다(#143).
       */}
       <div
@@ -731,56 +734,6 @@ export default function RankingBoard({ snapshots, daily, categories, latestColle
               }`}
             />
           ))}
-        </div>
-      </div>
-
-      {tickerItems.length > 0 && (
-        <div
-          className={`ticker${isRealtime ? "" : " is-dormant"}`}
-          aria-label="실시간 하이라이트"
-          inert={!isRealtime}
-          aria-hidden={isRealtime ? undefined : true}
-        >
-          <div className="ticker-track">
-            {[0, 1].map((copy) => (
-              <div className="ticker-group" key={copy} aria-hidden={copy === 1 ? true : undefined}>
-                {tickerItems.map((item) => (
-                  <button
-                    key={`${copy}-${item.keyword}`}
-                    type="button"
-                    className={`ticker-item${item.kind === "new" ? " is-new" : ""}`}
-                    onClick={() => scrollToKeyword(item.keyword)}
-                    tabIndex={copy === 1 ? -1 : undefined}
-                  >
-                    <span className="ticker-key">#{item.keyword}</span>
-                    <span className="ticker-tag">
-                      {item.kind === "new" ? "NEW" : `▲${item.delta}`}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      <div className="board-summary">
-        <div className="summary-cell">
-          <RollingNumber value={summary.tracked} className="summary-value" />
-          <span className="summary-label">추적 키워드</span>
-        </div>
-        <div className="summary-cell">
-          <RollingNumber value={summary.newCount} className="summary-value is-new" />
-          <span className="summary-label">신규 진입</span>
-        </div>
-        <div className="summary-cell">
-          <RollingNumber
-            value={summary.topGrowth}
-            prefix="+"
-            suffix="%"
-            className="summary-value is-up"
-          />
-          <span className="summary-label">최고 상승률</span>
         </div>
       </div>
 
@@ -853,95 +806,122 @@ export default function RankingBoard({ snapshots, daily, categories, latestColle
       {visible.length === 0 ? (
         <p className="board-empty">선택한 카테고리에 해당하는 트렌드가 아직 없습니다.</p>
       ) : (
-        <ol className="rank-list">
-          {visible.map((item, index) => {
-            const isSaved = saved.includes(item.keyword);
-            const showPreview = hovered === item.keyword && !playing;
-            return (
-              <Fragment key={item.keyword}>
-              <li
-                className={`rank-row${showPreview ? " has-preview" : ""}`}
-                ref={(element) => {
-                  if (element) rowRefs.current.set(item.keyword, element);
-                  else rowRefs.current.delete(item.keyword);
-                }}
-                onMouseEnter={() => openPreview(item.keyword)}
-                onMouseLeave={closePreview}
-              >
-                <Link href={trendPath(item.slug, item.keywordId)} className="rank-link">
-                  <span className={`rank-num${item.rank <= 3 ? " is-top" : ""}`}>{item.rank}</span>
+        <div className="rank-table">
+          {/* 시각용 머리행 — 각 셀의 의미는 행 안의 텍스트·sr-only가 전한다. */}
+          <div className="rank-head" aria-hidden="true">
+            <span>#</span>
+            <span>키워드</span>
+            <span>변동</span>
+            <span className="is-right">상승률</span>
+            <span className="is-right">추이</span>
+          </div>
+          <ol className="rank-list">
+            {shownRows.map((item, index) => {
+              const isSaved = saved.includes(item.keyword);
+              const isOpen = openKeyword === item.keyword;
+              const panelId = `rank-detail-${encodeURIComponent(item.slug)}`;
+              const reason =
+                item.reason ||
+                reasonByKeyword.get(item.keyword) ||
+                "SNS에서 반응이 빠르게 늘고 있습니다.";
+              return (
+                <Fragment key={item.keyword}>
+                  <li
+                    className={`rank-row${isOpen ? " is-open" : ""}`}
+                    ref={(element) => {
+                      if (element) rowRefs.current.set(item.keyword, element);
+                      else rowRefs.current.delete(item.keyword);
+                    }}
+                  >
+                    <button
+                      type="button"
+                      className="rank-toggle"
+                      aria-expanded={isOpen}
+                      aria-controls={isOpen ? panelId : undefined}
+                      onClick={() => setOpenKeyword(isOpen ? null : item.keyword)}
+                    >
+                      <span className={`rank-num${item.rank <= 3 ? " is-top" : ""}`}>{item.rank}</span>
 
-                  <span className="rank-main">
-                    <span className="rank-keyword-row">
-                      <span className="rank-keyword">{item.keyword}</span>
-                      {item.risingScore >= RISING_BADGE_THRESHOLD && (
-                        <span className="rank-rising-badge">급상승</span>
-                      )}
-                    </span>
-                    <span className="rank-cat">{item.category}</span>
-                  </span>
-
-                  {item.spark.length > 0 ? <MiniSpark points={item.spark} /> : null}
-
-                  <DeltaBadge item={item} />
-
-                  {isPercent(item.growth) ? (
-                    <RollingNumber
-                      value={Math.abs(growthValue(item.growth))}
-                      prefix={growthSign(growthValue(item.growth))}
-                      suffix="%"
-                      className={`rank-growth${growthValue(item.growth) < 0 ? " is-down" : ""}`}
-                    />
-                  ) : (
-                    <span className="rank-growth is-note">{item.growth}</span>
-                  )}
-                </Link>
-
-                <button
-                  type="button"
-                  className={`rank-star${isSaved ? " is-saved" : ""}`}
-                  aria-pressed={isSaved}
-                  aria-label={isSaved ? `${item.keyword} 관심 해제` : `${item.keyword} 관심 저장`}
-                  onClick={(event) => {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    toggleSave(item.keyword);
-                    // 새로 저장할 때만 설치 안내(install-prompt.tsx)에 알린다.
-                    if (!isSaved) window.dispatchEvent(new CustomEvent("td-keyword-saved"));
-                  }}
-                >
-                  <span aria-hidden="true">{isSaved ? "★" : "☆"}</span>
-                </button>
-
-                {showPreview && (
-                  <div className="rank-preview" role="presentation">
-                    <div className="rank-preview-head">
-                      <span className="rank-preview-key">{item.keyword}</span>
-                      <span className="rank-preview-cat">{item.category}</span>
-                    </div>
-                    <div className="rank-preview-metrics">
-                      <span className={`rank-preview-growth${growthValue(item.growth) < 0 ? " is-down" : ""}`}>
-                        {isPercent(item.growth)
-                          ? `${growthSign(growthValue(item.growth))}${Math.abs(growthValue(item.growth))}%`
-                          : item.growth}
+                      <span className="rank-keyword-cell">
+                        <span
+                          className="rank-dot"
+                          style={{ background: categoryColor(item.category) }}
+                          aria-hidden="true"
+                        />
+                        <span className="rank-keyword">{item.keyword}</span>
                       </span>
-                      {item.spark.length > 0 ? <MiniSpark points={item.spark} /> : null}
-                    </div>
-                    <p className="rank-preview-why">
-                      {item.reason ||
-                        reasonByKeyword.get(item.keyword) ||
-                        "SNS에서 반응이 빠르게 늘고 있습니다."}
-                    </p>
-                    <span className="rank-preview-cta">상세 보기 →</span>
-                  </div>
-                )}
-              </li>
-              {/* 광고(#117) — 상위 5개는 끊지 않고 5위 뒤에 한 칸. 미설정이면 null. */}
-              {index === 4 && visible.length > 5 && <AdSlot as="li" slot={ADSENSE_SLOT_FEED} />}
-              </Fragment>
-            );
-          })}
-        </ol>
+
+                      <DeltaBadge item={item} />
+
+                      {isPercent(item.growth) && Math.abs(growthValue(item.growth)) >= 1000 ? (
+                        <span
+                          className={`rank-growth${growthValue(item.growth) < 0 ? " is-down" : ""}`}
+                          title={item.growth}
+                        >
+                          {formatCompactPercent(growthValue(item.growth))}
+                        </span>
+                      ) : isPercent(item.growth) ? (
+                        <RollingNumber
+                          value={Math.abs(growthValue(item.growth))}
+                          prefix={growthSign(growthValue(item.growth))}
+                          suffix="%"
+                          className={`rank-growth${growthValue(item.growth) < 0 ? " is-down" : ""}`}
+                        />
+                      ) : (
+                        <span className="rank-growth is-note" title={item.growth}>
+                          {item.growth}
+                        </span>
+                      )}
+
+                      {item.spark.length > 0 ? <MiniSpark points={item.spark} /> : <span />}
+                    </button>
+
+                    {isOpen && (
+                      <div className="rank-detail" id={panelId}>
+                        <p className="rank-why">
+                          <span className="rank-why-cat">{item.category}</span>
+                          {item.risingScore >= RISING_BADGE_THRESHOLD && (
+                            <span className="rank-rising-badge">급상승</span>
+                          )}
+                          <span className="rank-why-text">{reason}</span>
+                        </p>
+                        <div className="rank-detail-actions">
+                          <Link href={trendPath(item.slug, item.keywordId)} className="rank-detail-link">
+                            상세 보기 →
+                          </Link>
+                          <button
+                            type="button"
+                            className={`rank-star${isSaved ? " is-saved" : ""}`}
+                            aria-pressed={isSaved}
+                            aria-label={isSaved ? `${item.keyword} 관심 해제` : `${item.keyword} 관심 저장`}
+                            onClick={() => {
+                              toggleSave(item.keyword);
+                              // 새로 저장할 때만 설치 안내(install-prompt.tsx)에 알린다.
+                              if (!isSaved) window.dispatchEvent(new CustomEvent("td-keyword-saved"));
+                            }}
+                          >
+                            <span aria-hidden="true">{isSaved ? "★" : "☆"}</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </li>
+                  {/* 광고(#117) — 상위 5개는 끊지 않고 5위 뒤에 한 칸. 미설정이면 null. */}
+                  {index === 4 && visible.length > 5 && <AdSlot as="li" slot={ADSENSE_SLOT_FEED} />}
+                </Fragment>
+              );
+            })}
+          </ol>
+          {visible.length > COLLAPSED_COUNT && !showAll && (
+            <button
+              type="button"
+              className="rank-more"
+              onClick={() => setExpandedFilterKey(filterKey)}
+            >
+              {COLLAPSED_COUNT + 1}위부터 더 보기
+            </button>
+          )}
+        </div>
       )}
     </section>
   );
