@@ -354,7 +354,7 @@ export default function CommandPalette({ docs }: Props) {
               lastKind = result.kind;
 
               return (
-                <li key={result.id} className="cmdk-item-wrap">
+                <li key={result.id} className="cmdk-item-wrap" role="presentation">
                   {showGroup && (
                     <p className="cmdk-group" aria-hidden="true">
                       {GROUP_LABEL[result.kind]}

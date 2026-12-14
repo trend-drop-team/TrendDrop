@@ -18,7 +18,7 @@
 .privacy-section p { margin: 0 0 12px; }
 .privacy-section ul { margin: 0 0 16px; padding-left: 20px; }
 .privacy-section li { margin-bottom: 10px; }
-.privacy-section a { color: var(--accent-2); text-decoration: underline; text-underline-offset: 3px; }
+.privacy-section a { color: var(--accent-3-text); text-decoration: underline; text-underline-offset: 3px; }
 
 .privacy-todo {
   display: inline-block;

@@ -77,7 +77,7 @@
   font-family: var(--font-num);
   font-variant-numeric: var(--num-variant);
   font-weight: 700;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .td-tag {
@@ -85,7 +85,7 @@
   border-radius: 999px;
   border: 1px solid var(--line);
   background: var(--accent-2-soft);
-  color: var(--accent-3);
+  color: var(--accent-3-text);
   font-size: 0.78rem;
 }
 
@@ -100,7 +100,7 @@
   font-size: 0.8rem;
   letter-spacing: var(--label-spacing);
   text-transform: var(--label-transform);
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 700;
 }
 
@@ -180,7 +180,7 @@
   padding: 2px 10px;
   border-radius: 999px;
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .td-up::before {
@@ -246,7 +246,7 @@
 .td-h2::before {
   content: "▍";
   margin-right: 8px;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 :root[data-theme="warm"] .td-h2::before {
@@ -258,7 +258,7 @@
   font-size: 0.74rem;
   letter-spacing: var(--label-spacing);
   text-transform: var(--label-transform);
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 700;
 }
 
@@ -285,7 +285,7 @@
   font-size: 0.78rem;
   font-weight: 700;
   letter-spacing: var(--label-spacing);
-  color: var(--accent-3);
+  color: var(--accent-3-text);
 }
 
 .td-reasons p {
@@ -357,7 +357,7 @@
 
 .td-spark-date {
   font-size: 0.66rem;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 /* 관련 콘텐츠 */
@@ -430,7 +430,7 @@
   font-variant-numeric: var(--num-variant);
   font-size: 0.78rem;
   font-weight: 600;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 /* 연관 키워드 */
@@ -546,7 +546,7 @@
   padding: 4px 10px;
   border-radius: 999px;
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: 0.68rem;
   font-weight: 700;
   letter-spacing: var(--label-spacing);
@@ -577,7 +577,7 @@
 .td-ai-cursor {
   display: inline-block;
   margin-left: 1px;
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 700;
   animation: td-ai-blink 0.9s step-end infinite;
 }
@@ -689,13 +689,13 @@
 }
 
 .td-tl-spark .td-tl-channel {
-  color: var(--accent-3);
+  color: var(--accent-3-text);
   border-color: var(--accent-2-soft);
 }
 
 .td-tl-spread .td-tl-channel,
 .td-tl-surge .td-tl-channel {
-  color: var(--accent);
+  color: var(--accent-text);
   border-color: var(--accent-soft);
 }
 
@@ -785,7 +785,7 @@
 
 .td-source-toggle:hover {
   border-color: var(--glow-line);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .td-source-toggle:focus-visible,
@@ -797,7 +797,7 @@
 .td-source-link {
   font-size: 0.78rem;
   font-weight: 600;
-  color: var(--accent-3);
+  color: var(--accent-3-text);
 }
 
 .td-source-link:hover {
@@ -839,7 +839,7 @@
 
 .td-source-more:hover {
   border-color: var(--glow-line);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .td-source-more:focus-visible {

@@ -73,7 +73,7 @@
   height: 26px;
   border-radius: 999px;
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
   font-family: var(--font-num);
   font-size: 0.82rem;
   font-weight: 700;
@@ -83,7 +83,7 @@
   display: inline-block;
   vertical-align: -5px;
   margin: 0 2px;
-  color: var(--accent-2);
+  color: var(--accent-2-text);
 }
 
 .ip-actions {
