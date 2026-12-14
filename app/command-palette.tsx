@@ -38,8 +38,21 @@ type RemoteData = {
 /** 백엔드 한 번 왕복에 허용할 최대 시간 — lib/api-client.ts의 서버 쪽 타임아웃과 맞춘다. */
 const FETCH_TIMEOUT_MS = 8_000;
 
+// AbortSignal.any는 Safari 17.4·Chrome 116 이전에 없다 — 없으면 직접 묶는다.
 function withTimeout(signal: AbortSignal): AbortSignal {
-  return AbortSignal.any([signal, AbortSignal.timeout(FETCH_TIMEOUT_MS)]);
+  const timeout = AbortSignal.timeout(FETCH_TIMEOUT_MS);
+  if (typeof AbortSignal.any === "function") return AbortSignal.any([signal, timeout]);
+
+  const controller = new AbortController();
+  const abort = (source: AbortSignal) => () => controller.abort(source.reason);
+  for (const source of [signal, timeout]) {
+    if (source.aborted) {
+      controller.abort(source.reason);
+      break;
+    }
+    source.addEventListener("abort", abort(source), { once: true });
+  }
+  return controller.signal;
 }
 
 /**
@@ -55,11 +68,14 @@ async function loadPaletteData(queryClient: QueryClient): Promise<RemoteData> {
       queryFn: ({ signal }) =>
         fetchJson<ApiResult<CategoryRow[]>>(apiUrl("/api/categories"), { signal: withTimeout(signal) }),
       staleTime: CATEGORIES_STALE_TIME,
+      // 재시도마다 타임아웃이 새로 걸려 장애 시 로딩이 8초를 넘는다. 실패 후 다시 열면 그때 재요청한다.
+      retry: false,
     }),
     queryClient.fetchQuery({
       queryKey: queryKeys.trends(),
       queryFn: ({ signal }) => fetchJson<ApiResult<TrendRow[]>>(apiUrl("/api/trends"), { signal: withTimeout(signal) }),
       staleTime: TRENDS_STALE_TIME,
+      retry: false,
     }),
   ]);
 

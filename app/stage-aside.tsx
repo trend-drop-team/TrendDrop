@@ -2,6 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
+import { useSyncExternalStore } from "react";
 
 import { COMMAND_OPEN_EVENT } from "./command-palette";
 import { apiUrl } from "@/lib/api-url";
@@ -12,6 +13,17 @@ import { queryKeys } from "@/lib/query/keys";
 type Chip = { keyword: string; slug: string };
 
 const EMPTY_CHIPS: Chip[] = [];
+const WIDE_QUERY = "(min-width: 1024px)";
+
+function subscribeWide(onChange: () => void): () => void {
+  const media = window.matchMedia(WIDE_QUERY);
+  media.addEventListener("change", onChange);
+  return () => media.removeEventListener("change", onChange);
+}
+
+function readWide(): boolean {
+  return window.matchMedia(WIDE_QUERY).matches;
+}
 
 const CHIP_COUNT = 8;
 
@@ -21,15 +33,17 @@ const CHIP_COUNT = 8;
  * 모바일·태블릿에선 CSS로 숨긴다 — 그래서 데이터도 보일 때만(마운트 후) 가져온다.
  */
 export default function StageAside() {
+  // 좁은 화면에선 패널이 CSS로 숨겨지므로 요청하지 않는다. 폭을 구독해서, 창을 넓히면 그때 받는다
+  // (queryFn 안에서 폭을 보고 빈 배열을 돌려주면 그 빈 결과가 캐시에 남는다).
+  const isWide = useSyncExternalStore(subscribeWide, readWide, () => false);
   // 키워드를 못 받아도(data 없음) 패널은 로고·검색만으로 충분하다.
   const { data: chips = EMPTY_CHIPS } = useQuery({
     queryKey: queryKeys.trends({ limit: CHIP_COUNT }),
     queryFn: async ({ signal }): Promise<Chip[]> => {
-      // 좁은 화면에선 패널이 CSS로 숨겨지므로 요청하지 않는다.
-      if (!window.matchMedia("(min-width: 1024px)").matches) return EMPTY_CHIPS;
       const payload = await fetchJson<{ data: Chip[] }>(apiUrl(`/api/trends?limit=${CHIP_COUNT}`), { signal });
       return payload.data.slice(0, CHIP_COUNT).map(({ keyword, slug }) => ({ keyword, slug }));
     },
+    enabled: isWide,
     staleTime: TRENDS_STALE_TIME,
   });
 
