@@ -996,18 +996,6 @@ h3 {
     위 규칙은 duration만 0으로 만들기 때문에, 끝 상태로 점프하면 곤란한 것들은
     animation 자체를 끈다(기능은 그대로 두고 모션만 제거).
   */
-  .ticker-track {
-    animation: none;
-    transform: none;
-  }
-
-  /* 흐르지 않는 대신 가로로 스크롤해서 볼 수 있게 */
-  .ticker {
-    overflow-x: auto;
-    -webkit-mask-image: none;
-    mask-image: none;
-  }
-
   .live-progress-fill {
     animation: none;
     transform: scaleX(1);
@@ -1615,22 +1603,17 @@ h3 {
 }
 
 /*
-  24시간 집계 중의 실시간 전용 영역(진행 바·타임머신·티커).
+  24시간 집계 중의 실시간 전용 영역(진행 바·타임머신).
   지우지 않고 자리를 지킨 채 흐려지고 멈춘다 — 기간 전환 때 막대가 사라졌다 생기는 깜빡임·CLS 방지(#143).
   prefers-reduced-motion에선 전역 규칙이 transition을 0으로 만든다.
 */
 .live-progress,
-.timemachine,
-.ticker {
+.timemachine {
   transition: opacity 0.18s ease;
 }
 
 .is-dormant {
   opacity: 0.45;
-}
-
-.ticker.is-dormant .ticker-track {
-  animation-play-state: paused;
 }
 
 /* 진행 바는 반쯤 찬 채 얼려 두지 않고 비운다 — 실시간으로 돌아오면 갱신 주기와 함께 0부터 다시 찬다. */
@@ -1818,116 +1801,6 @@ h3 {
   height: 9px;
 }
 
-/* 라이브 티커 */
-.ticker {
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--surface-soft);
-  /* 양 끝 페이드용 마스크. #000은 테마 색이 아니라 마스크의 알파 채널(불투명)이라 두 테마 공통이다. */
-  -webkit-mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
-  mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
-}
-
-.ticker-track {
-  display: flex;
-  width: max-content;
-  animation: ticker-scroll 26s linear infinite;
-}
-
-.ticker:hover .ticker-track,
-.ticker:focus-within .ticker-track {
-  animation-play-state: paused;
-}
-
-@keyframes ticker-scroll {
-  from {
-    transform: translateX(0);
-  }
-
-  to {
-    transform: translateX(-50%);
-  }
-}
-
-.ticker-group {
-  display: flex;
-  align-items: center;
-  flex: none;
-}
-
-.ticker-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 9px 14px;
-  border: none;
-  background: transparent;
-  color: var(--muted);
-  font: inherit;
-  font-size: 0.8rem;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.ticker-item:hover .ticker-key {
-  color: var(--text);
-}
-
-.ticker-item:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
-
-.ticker-tag {
-  font-family: var(--font-num);
-  font-variant-numeric: var(--num-variant);
-  font-weight: 700;
-  color: var(--accent-text);
-}
-
-.ticker-item.is-new .ticker-tag {
-  color: var(--accent-3-text);
-}
-
-/* 상단 요약 수치 (롤링 카운터) */
-.board-summary {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
-}
-
-.summary-cell {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  padding: 12px 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--surface-soft);
-}
-
-.summary-value {
-  font-size: 1.3rem;
-  font-weight: 700;
-  color: var(--text);
-}
-
-.summary-value.is-up {
-  color: var(--accent-text);
-}
-
-.summary-value.is-new {
-  color: var(--accent-3-text);
-}
-
-.summary-label {
-  font-size: 0.7rem;
-  color: var(--muted);
-  letter-spacing: var(--label-spacing);
-  text-transform: var(--label-transform);
-}
-
 /* 롤링 카운터: 자릿수가 바뀌어도 폭이 흔들리지 않게 */
 .rolling-number {
   font-family: var(--font-num);
@@ -2037,8 +1910,7 @@ h3 {
 }
 
 .period-button:focus-visible,
-.category-tab:focus-visible,
-.rank-link:focus-visible {
+.category-tab:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -2101,21 +1973,6 @@ h3 {
   animation: rank-flash-new 0.9s ease-out;
 }
 
-.rank-link {
-  display: grid;
-  grid-template-columns: 44px 1fr auto auto auto;
-  align-items: center;
-  gap: 14px;
-  padding: 14px 18px;
-  transition: transform 0.28s var(--spring), background-color 0.2s ease, box-shadow 0.28s ease;
-}
-
-.rank-link:hover {
-  transform: translateY(-2px);
-  background: var(--surface-soft);
-  box-shadow: inset 3px 0 0 var(--accent), var(--shadow);
-}
-
 .rank-num {
   font-family: var(--font-num);
   font-variant-numeric: var(--num-variant);
@@ -2130,26 +1987,12 @@ h3 {
   font-size: 1.35rem;
 }
 
-.rank-main {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
 .rank-keyword {
   font-size: 1rem;
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.rank-cat {
-  font-size: 0.74rem;
-  color: var(--muted);
-  letter-spacing: var(--label-spacing);
-  text-transform: var(--label-transform);
 }
 
 .rank-spark {
@@ -2230,8 +2073,7 @@ h3 {
   color: var(--accent-text);
 }
 
-.rank-growth.is-down,
-.rank-preview-growth.is-down {
+.rank-growth.is-down {
   color: var(--down);
 }
 
@@ -2341,32 +2183,6 @@ h3 {
 
   .markdown-body {
     margin-top: 18px;
-  }
-
-  .rank-link {
-    grid-template-columns: 34px 1fr auto auto;
-    gap: 10px;
-    padding: 12px 14px;
-  }
-
-  /* 좁은 폭에서는 스파크라인을 숨겨 순위/등락/상승률에 집중 */
-  .rank-spark {
-    display: none;
-  }
-
-  .rank-delta {
-    min-width: 46px;
-    padding: 3px 7px;
-    font-size: 0.72rem;
-  }
-
-  .rank-growth {
-    min-width: 56px;
-    font-size: 0.86rem;
-  }
-
-  .rank-num.is-top {
-    font-size: 1.2rem;
   }
 
   /* 모바일 헤더에서는 검색을 아이콘만으로 */
@@ -2851,138 +2667,6 @@ body {
 /* 3단계-B: 호버 프리뷰 · 관심 키워드 · 온보딩 (append only)     */
 /* ============================================================ */
 
-/* --- 행 레이아웃: 링크 + 별 토글 나란히, 프리뷰가 목록 밖으로 나오도록 overflow 해제 --- */
-.rank-list {
-  overflow: visible;
-}
-
-.rank-row {
-  position: relative;
-  display: flex;
-  align-items: stretch;
-}
-
-/* 프리뷰가 열린 행은 뒤 형제 행 위로 올려 프리뷰가 가려지지 않게 한다. */
-.rank-row.has-preview {
-  z-index: 5;
-}
-
-.rank-row .rank-link {
-  flex: 1;
-  min-width: 0;
-}
-
-.rank-star {
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  padding: 0;
-  border: none;
-  border-left: 1px solid var(--line);
-  background: transparent;
-  color: var(--muted);
-  font-size: 1.05rem;
-  line-height: 1;
-  cursor: pointer;
-  transition: color 0.2s ease, background-color 0.2s ease;
-}
-
-.rank-star:hover {
-  color: var(--accent-text);
-  background: var(--accent-soft);
-}
-
-.rank-star.is-saved {
-  color: var(--accent-text);
-}
-
-.rank-star:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
-
-/* --- 호버 프리뷰 카드 --- */
-.rank-preview {
-  position: absolute;
-  top: calc(100% - 6px);
-  left: 8px;
-  right: 8px;
-  z-index: 6;
-  display: grid;
-  gap: 8px;
-  padding: 14px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-sm);
-  background: var(--surface-2);
-  box-shadow: var(--shadow-hover);
-  animation: td-preview-pop 0.16s var(--spring);
-}
-
-@keyframes td-preview-pop {
-  from {
-    opacity: 0;
-    transform: translateY(-6px);
-  }
-
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-.rank-preview-head {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-}
-
-.rank-preview-key {
-  font-weight: 700;
-  font-size: 0.98rem;
-}
-
-.rank-preview-cat {
-  font-size: 0.72rem;
-  color: var(--muted);
-  letter-spacing: var(--label-spacing);
-  text-transform: var(--label-transform);
-}
-
-.rank-preview-metrics {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.rank-preview-growth {
-  font-family: var(--font-num);
-  font-variant-numeric: tabular-nums;
-  font-weight: 700;
-  color: var(--accent-text);
-}
-
-.rank-preview-why {
-  margin: 0;
-  font-size: 0.86rem;
-  line-height: 1.5;
-  color: var(--muted);
-}
-
-.rank-preview-cta {
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: var(--accent-3-text);
-}
-
-/* 터치 기기(호버 불가)에서는 프리뷰를 숨긴다 — 터치는 행 링크가 우선 */
-@media (hover: none) {
-  .rank-preview {
-    display: none;
-  }
-}
-
 /* --- 관심 키워드 섹션 --- */
 .saved-section {
   display: grid;
@@ -3333,12 +3017,6 @@ body {
     animation: none;
   }
 }
-.rank-keyword-row {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-}
-
 .rank-rising-badge {
   color: #07130d;
   background: var(--accent);
@@ -3865,31 +3543,238 @@ body {
   white-space: nowrap;
 }
 
-/* 좁은 폭: 행에서 키워드가 가장 먼저 읽혀야 한다. 고정폭 보조 요소(변동 칩·상승률·별)를 줄이고,
-   배지는 키워드가 한 줄을 다 쓸 만큼 길면 아랫줄로 내려가게 해 키워드 폭을 빼앗지 않는다. */
-@container app (max-width: 640px) {
-  .rank-link {
-    grid-template-columns: 24px minmax(0, 1fr) auto auto;
-    gap: 8px;
-    padding: 12px 8px 12px 10px;
-  }
+/* === 홈 순위표: 표 + 스파크라인 밀도형 (이슈 #124) ===========================
+   머리행·행 모두 같은 열 템플릿을 쓴다. 폭은 360px에서도 키워드가 한 줄로 읽히게 잡았다. */
+.rank-table {
+  --rank-cols: 22px minmax(0, 1fr) 36px 56px 48px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
 
-  .rank-keyword-row {
-    flex-wrap: wrap;
-    row-gap: 2px;
-  }
+.rank-head {
+  display: grid;
+  grid-template-columns: var(--rank-cols);
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px 8px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1;
+}
 
-  .rank-keyword {
-    max-width: 100%;
-  }
+.rank-head .is-right {
+  text-align: right;
+}
 
-  .rank-delta {
-    min-width: 0;
-    padding: 3px 6px;
-  }
+.rank-list {
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+}
 
-  .rank-growth {
-    min-width: 0;
-    text-align: right;
-  }
+.rank-row {
+  position: relative;
+}
+
+.rank-row.is-open {
+  background: var(--accent-soft);
+}
+
+.rank-toggle {
+  display: grid;
+  grid-template-columns: var(--rank-cols);
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 46px;
+  padding: 0 12px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+
+.rank-toggle:hover {
+  background: var(--surface-soft);
+}
+
+.rank-toggle:focus-visible,
+.rank-detail-link:focus-visible,
+.rank-more:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.rank-num {
+  font-size: 0.95rem;
+  text-align: left;
+}
+
+.rank-num.is-top {
+  font-size: 1.05rem;
+}
+
+.rank-keyword-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.rank-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.rank-keyword {
+  font-size: 0.92rem;
+  min-width: 0;
+}
+
+.rank-toggle .rank-delta {
+  min-width: 0;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: 0.74rem;
+}
+
+.rank-toggle .rank-growth {
+  min-width: 0;
+  font-size: 0.82rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 숫자가 아닌 메모("1회 언급")는 말줄임 대신 두 줄까지 줄바꿈해 의미가 잘리지 않게 한다. */
+.rank-toggle .rank-growth.is-note {
+  font-size: 0.68rem;
+  line-height: 1.15;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+}
+
+.rank-toggle .rank-spark {
+  width: 48px;
+  height: 18px;
+  justify-self: end;
+}
+
+.rank-detail {
+  display: grid;
+  gap: 8px;
+  padding: 0 12px 12px 42px;
+}
+
+.rank-why {
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+.rank-why-cat {
+  margin-right: 6px;
+  font-weight: 700;
+  color: var(--accent-text);
+}
+
+.rank-why-cat::after {
+  content: " ·";
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.rank-why .rank-rising-badge {
+  margin-right: 6px;
+  vertical-align: 1px;
+}
+
+.rank-why-text {
+  color: var(--text);
+}
+
+.rank-detail-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rank-detail-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--accent-3-text);
+}
+
+.rank-detail-link:hover {
+  background: var(--surface-soft);
+}
+
+.rank-star {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  font-size: 1.05rem;
+  line-height: 1;
+  cursor: pointer;
+  transition: color 0.2s ease, background-color 0.2s ease;
+}
+
+.rank-star:hover {
+  color: var(--accent-text);
+  background: var(--accent-soft);
+}
+
+.rank-star.is-saved {
+  color: var(--accent-text);
+}
+
+.rank-star:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.rank-more {
+  display: block;
+  width: calc(100% - 24px);
+  height: 44px;
+  margin: 8px 12px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.rank-more:hover {
+  background: var(--surface-soft);
 }
