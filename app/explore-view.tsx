@@ -6,25 +6,26 @@ import { useMemo, useState } from "react";
 
 import { PENDING_CATEGORY_KEY } from "@/app/command-palette";
 import { apiUrl } from "@/lib/api-url";
+import { keywordApiPath } from "@/lib/keyword-url";
 import { HISTORY_STALE_TIME } from "@/lib/query/config";
 import { fetchJson } from "@/lib/query/fetch-json";
 import { queryKeys } from "@/lib/query/keys";
 import type { HistoryPoint } from "@/types/api/keyword";
 
 type Column = { clock: string; label: string; isLatest: boolean };
-type KeywordOption = { keyword: string; slug: string; category: string; rank: number };
+type KeywordOption = { keywordId?: number; keyword: string; slug: string; category: string; rank: number };
 
 const EMPTY_SERIES: HistoryPoint[] = [];
 
 /** A/B 비교용 순위 궤적을 `GET /api/keywords/:slug/history`에서 가져온다. */
-function useKeywordHistory(slug: string, windowHours: number): HistoryPoint[] {
+function useKeywordHistory(slug: string, windowHours: number, keywordId?: number): HistoryPoint[] {
   // 키가 slug별이라 이전 키워드의 궤적이 새 키워드의 선으로 잠깐 그려지지 않는다.
   // 실패하면 data가 없어 해당 선만 비워 둔다 — 차트 전체를 죽이지 않는다.
   const { data } = useQuery({
-    queryKey: queryKeys.keywordHistory(slug, windowHours),
+    queryKey: queryKeys.keywordHistory(slug, windowHours, keywordId),
     queryFn: async ({ signal }) => {
       const payload = await fetchJson<{ data: HistoryPoint[] }>(
-        apiUrl(`/api/keywords/${encodeURIComponent(slug)}/history?window=${windowHours}h`),
+        apiUrl(`${keywordApiPath(slug, keywordId)}/history?window=${windowHours}h`),
         { signal },
       );
       return payload.data;
@@ -179,8 +180,8 @@ export default function ExploreView({
   const keyA = nameBySlug.get(slugA) ?? slugA;
   const keyB = nameBySlug.get(slugB) ?? slugB;
 
-  const seriesA = useKeywordHistory(slugA, windowHours);
-  const seriesB = useKeywordHistory(slugB, windowHours);
+  const seriesA = useKeywordHistory(slugA, windowHours, keywords.find(k => k.slug === slugA)?.keywordId);
+  const seriesB = useKeywordHistory(slugB, windowHours, keywords.find(k => k.slug === slugB)?.keywordId);
   const deltaA = useMemo(() => seriesDelta(seriesA), [seriesA]);
   const deltaB = useMemo(() => seriesDelta(seriesB), [seriesB]);
 

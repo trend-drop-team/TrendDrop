@@ -1,4 +1,6 @@
 import { apiUrl } from "@/lib/api-url";
+import { ApiError, ApiNotFoundError, ApiRateLimitedError, parseRetryAfter } from "@/lib/api-errors";
+import { signBackendRequest } from "@/lib/backend-request";
 
 /**
  * 백엔드 한 번 왕복에 허용할 최대 시간.
@@ -18,41 +20,6 @@ const TIMEOUT_MS = 8_000;
  */
 const REVALIDATE_SECONDS = 60;
 
-export class ApiError extends Error {
-  readonly status: number;
-
-  constructor(message: string, status: number) {
-    super(message);
-    this.name = "ApiError";
-    this.status = status;
-  }
-}
-
-/**
- * 대상이 없다 — 장애가 아니라 정상적인 답이다.
- * 화면은 이걸 잡아 `notFound()`로 보낸다(에러 바운더리로 새지 않게).
- */
-export class ApiNotFoundError extends ApiError {
-  constructor(message = "not found") {
-    super(message, 404);
-    this.name = "ApiNotFoundError";
-  }
-}
-
-/**
- * 백엔드 레이트리밋(429) — 장애가 아니라 일시적 제한이다.
- * 화면은 이걸 잡아 서버 장애 문구 대신 "잠시 후 다시" 안내를 보여준다.
- */
-export class ApiRateLimitedError extends ApiError {
-  readonly retryAfterSeconds: number | null;
-
-  constructor(message: string, retryAfterSeconds: number | null) {
-    super(message, 429);
-    this.name = "ApiRateLimitedError";
-    this.retryAfterSeconds = retryAfterSeconds;
-  }
-}
-
 type FetchOptions = {
   /** 초 단위 재검증 주기. 0이면 매 요청 새로 가져온다. */
   revalidate?: number;
@@ -61,11 +28,16 @@ type FetchOptions = {
 
 export async function fetchApi<T>(path: string, options: FetchOptions = {}): Promise<T> {
   const { revalidate = REVALIDATE_SECONDS, timeoutMs = TIMEOUT_MS } = options;
+  const headers = signBackendRequest("GET", path);
+  if (process.env.NODE_ENV === "production" && !headers["x-trenddrop-ssr-signature"]) {
+    throw new ApiError("백엔드에 연결하지 못했습니다", 503);
+  }
 
   let response: Response;
 
   try {
     response = await fetch(apiUrl(path), {
+      headers,
       signal: AbortSignal.timeout(timeoutMs),
       next: { revalidate },
     });
@@ -104,13 +76,6 @@ export async function fetchApiOr<T>(path: string, fallback: T, options: FetchOpt
   }
 }
 
-/** `Retry-After`가 0 이상 정수 초일 때만 쓴다. HTTP-date 형식은 시계 차이 때문에 믿지 않고 null로 둔다. */
-export function parseRetryAfter(value: string | null): number | null {
-  const raw = value?.trim();
-  if (!raw || !/^\d+$/.test(raw)) return null;
-  return Number(raw);
-}
-
 /** 에러 응답 body의 `{ error }`를 꺼낸다. JSON이 아니면 상태 코드 문구로 대신한다. */
 async function readErrorMessage(response: Response): Promise<string | null> {
   try {
@@ -120,3 +85,5 @@ async function readErrorMessage(response: Response): Promise<string | null> {
     return null;
   }
 }
+
+export { ApiError, ApiNotFoundError, ApiRateLimitedError, parseRetryAfter };

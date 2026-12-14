@@ -1,4 +1,4 @@
-import { ApiError, ApiRateLimitedError, parseRetryAfter } from "@/lib/api-client";
+import { ApiError, ApiRateLimitedError, parseRetryAfter } from "@/lib/api-errors";
 
 /** 네트워크 단절·타임아웃·CORS 실패 — 서버가 상태 코드를 돌려주지 못한 경우. */
 export class NetworkError extends Error {

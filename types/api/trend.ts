@@ -1,5 +1,6 @@
 /** 3.2 GET /api/trends — data[] */
 export type TrendRow = {
+  keywordId?: number;
   rank: number;
   keyword: string;
   slug: string;

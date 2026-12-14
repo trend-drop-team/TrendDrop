@@ -1,7 +1,8 @@
 /** DB의 최근 6시간 → 새 원문 추출 1회 → 별칭 연결 1회 → 통합 Top10. */
-import { loadRecentItems, loadExtractions, saveExtractions, startRun, finishRun, saveTrendSnapshots, findRankedRun, closeDb } from "./store.mjs";
+import { loadRecentItems, loadExtractions, saveExtractions, startRun, finishRun, saveTrendSnapshots, loadRecentEvidenceLog, saveNewsEvidence, findRankedRun, closeDb } from "./store.mjs";
 import { eligibleRows, extractNew, candidatesOf, linkCandidates, scoreCandidates, cacheVersion, rankSkipReason, PROFILE } from "./trend-ranking.mjs";
-
+import { pickEvidenceTargets, runEvidence } from "./evidence.mjs";
+import { collect as collectNews } from "./sources/gnews.mjs";
 import { generateJson, generateJsonWithRetry } from "./claude.mjs";
 
 const calls = [];
@@ -50,13 +51,23 @@ async function rank(rows, bucketAt) {
   const ranked = scoreCandidates(candidates, links.groups, { windowHours: hours, topN });
   console.log(JSON.stringify({ bucketAt, calls, windowHours: hours, extraction: { ...extraction, entries: undefined }, links, candidates: candidates.length, ranked }, null, 2));
   if (save) {
-    await saveTrendSnapshots(runId, bucketAt, ranked, { rankingProfile: PROFILE });
+    const top = await saveTrendSnapshots(runId, bucketAt, ranked, { rankingProfile: PROFILE });
+    // 근거 조회 실패는 랭킹 결과와 무관하다 — 어떤 오류도 run을 실패시키지 않고 경고와 로그로만 남긴다.
+    let evidence = [];
+    let evidenceError = null;
+    try {
+      const targets = pickEvidenceTargets(top, await loadRecentEvidenceLog());
+      evidence = await runEvidence(targets, { collect: collectNews, save: saveNewsEvidence, warn: (m) => console.log(`::warning::${m}`) });
+    } catch (error) {
+      evidenceError = error.message;
+      console.log(`::warning::근거 조회 단계 실패: ${error.message}`);
+    }
     const notes = [
       extraction.deferred ? `호출 상한으로 신규 원문 ${extraction.deferred}개 다음 회차 대기` : null,
       links.dropped.length ? `별칭 연결 결함 그룹 ${links.dropped.length}개 버림(연결 없이 각자 점수)` : null,
     ].filter(Boolean);
     await finishRun(runId, { status: notes.length ? "partial" : "success", rawSignalCount: rows.length, keywordCount: ranked.length, filtered: false,
-      apiCallLog: { provider: "anthropic", rankingProfile: PROFILE, calls, extraction: { ...extraction, entries: undefined }, links },
+      apiCallLog: { provider: "anthropic", rankingProfile: PROFILE, calls, extraction: { ...extraction, entries: undefined }, links, evidence, evidenceError },
       errorMessage: notes.length ? notes.join("; ") : null });
   }
 }

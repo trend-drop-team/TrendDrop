@@ -5,8 +5,9 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { apiUrl } from "@/lib/api-url";
 
-import { authApiBase, authMeQuery } from "@/lib/query/auth";
+import { authMeQuery } from "@/lib/query/auth";
 import { queryKeys } from "@/lib/query/keys";
 
 import { COMMAND_OPEN_EVENT } from "./command-palette";
@@ -84,6 +85,7 @@ const NAV_ITEMS: NavItem[] = [
 
 /** 문서는 관리자만 본다(#79) — showDocsNav가 false면 탭바에서 아예 뺀다. */
 const DOCS_NAV_ITEM: NavItem = { href: "/docs", label: "문서", icon: DocsIcon };
+const ADMIN_NAV_ITEM: NavItem = { href: "/admin", label: "관리", icon: DocsIcon };
 
 function isActive(pathname: string, href: string): boolean {
   if (href === "/") return pathname === "/";
@@ -93,19 +95,18 @@ function isActive(pathname: string, href: string): boolean {
 export default function AppNav({ showDocsNav }: { showDocsNav: boolean }) {
   const pathname = usePathname() ?? "/";
   const queryClient = useQueryClient();
-  const apiBase = authApiBase();
-  const { data: user = null } = useQuery(authMeQuery(apiBase));
+  const { data: user = null } = useQuery(authMeQuery());
   const [open, setOpen] = useState(false);
-  const navItems = showDocsNav ? [...NAV_ITEMS, DOCS_NAV_ITEM] : NAV_ITEMS;
+  const navItems = showDocsNav ? [...NAV_ITEMS, ADMIN_NAV_ITEM, DOCS_NAV_ITEM] : NAV_ITEMS;
 
   // 앱 헤더는 페이지를 옮겨도 언마운트되지 않아 useQuery만으로는 이동 시 재검증이 일어나지 않는다.
   // prefetchQuery는 신선하면 건너뛰고 낡았을 때만 가져온다.
   useEffect(() => {
-    if (apiBase) void queryClient.prefetchQuery(authMeQuery(apiBase));
-  }, [pathname, apiBase, queryClient]);
+    void queryClient.prefetchQuery(authMeQuery());
+  }, [pathname, queryClient]);
 
   async function logout() {
-    if (apiBase) await fetch(`${apiBase}/api/auth/logout`, { method: "POST", credentials: "include" }).catch(() => undefined);
+    await fetch(apiUrl("/api/auth/logout"), { method: "POST", credentials: "include", cache: "no-store" }).catch(() => undefined);
     queryClient.setQueryData(queryKeys.authMe, null);
     setOpen(false);
     window.location.assign("/login");

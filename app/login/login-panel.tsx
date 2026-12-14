@@ -3,16 +3,14 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
+import { apiUrl } from "@/lib/api-url";
 
-import { authApiBase, authMeQuery } from "@/lib/query/auth";
+import { authMeQuery } from "@/lib/query/auth";
 
 type Provider = "kakao" | "google";
 
-const apiUrl = process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "");
-
 function getAuthUrl(provider: Provider) {
-  const configured = process.env[`NEXT_PUBLIC_${provider.toUpperCase()}_AUTH_URL`];
-  return configured || (apiUrl ? `${apiUrl}/api/auth/${provider}` : undefined);
+  return apiUrl(`/api/auth/${provider}`);
 }
 
 const noopSubscribe = () => () => undefined;
@@ -54,7 +52,7 @@ export default function LoginPanel() {
   const notice = message || (hasErrorParam ? "로그인에 실패했습니다. 잠시 후 다시 시도해 주세요." : "");
 
   // 헤더와 같은 쿼리라 /login에서 auth/me를 한 번만 부른다. 이미 로그인돼 있으면 홈으로 보낸다.
-  const { data: user } = useQuery(authMeQuery(authApiBase()));
+  const { data: user } = useQuery(authMeQuery());
   useEffect(() => {
     if (user) router.replace("/");
   }, [user, router]);

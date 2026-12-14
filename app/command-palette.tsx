@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { apiUrl } from "@/lib/api-url";
+import { trendPath } from "@/lib/keyword-url";
 import { CATEGORIES_STALE_TIME, TRENDS_STALE_TIME } from "@/lib/query/config";
 import { fetchJson } from "@/lib/query/fetch-json";
 import { queryKeys } from "@/lib/query/keys";
@@ -20,6 +21,7 @@ export type PaletteDoc = {
 
 /** 최신 run의 랭킹 키워드. 팔레트를 처음 열 때 백엔드 API에서 받아 온다. */
 export type PaletteKeyword = {
+  keywordId?: number;
   keyword: string;
   slug: string;
   category: string;
@@ -90,6 +92,7 @@ async function loadPaletteData(queryClient: QueryClient): Promise<RemoteData> {
       trendResult.status === "fulfilled"
         ? trendResult.value.data.map((row) => ({
             keyword: row.keyword,
+            keywordId: row.keywordId,
             slug: row.slug,
             category: row.category,
             rank: row.rank,
@@ -99,7 +102,7 @@ async function loadPaletteData(queryClient: QueryClient): Promise<RemoteData> {
 }
 
 type Result =
-  | { kind: "keyword"; id: string; label: string; category: string; rank: number; slug: string }
+  | { kind: "keyword"; id: string; label: string; category: string; rank: number; slug: string; keywordId?: number }
   | { kind: "category"; id: string; label: string }
   | { kind: "doc"; id: string; label: string; description: string; slug: string };
 
@@ -158,6 +161,7 @@ export default function CommandPalette({ docs }: Props) {
         category: item.category,
         rank: item.rank,
         slug: item.slug,
+        keywordId: item.keywordId,
       }));
 
     const cats = categories
@@ -253,7 +257,7 @@ export default function CommandPalette({ docs }: Props) {
       close();
 
       if (result.kind === "keyword") {
-        router.push(`/trend/${encodeURIComponent(result.slug)}`);
+        router.push(trendPath(result.slug, result.keywordId));
         return;
       }
       if (result.kind === "doc") {

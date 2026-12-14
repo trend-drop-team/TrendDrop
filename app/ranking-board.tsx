@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { trendPath } from "@/lib/keyword-url";
 import { useRouter } from "next/navigation";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
@@ -885,7 +886,7 @@ export default function RankingBoard({ snapshots, daily, categories, latestColle
                           <span className="rank-why-text">{reason}</span>
                         </p>
                         <div className="rank-detail-actions">
-                          <Link href={`/trend/${encodeURIComponent(item.slug)}`} className="rank-detail-link">
+                          <Link href={trendPath(item.slug, item.keywordId)} className="rank-detail-link">
                             상세 보기 →
                           </Link>
                           <button

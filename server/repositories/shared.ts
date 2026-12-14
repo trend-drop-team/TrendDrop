@@ -42,7 +42,8 @@ export function parseReasons(raw: unknown): KeywordReason[] {
     const source = typeof record.source === "string" ? record.source : null;
     const text = typeof record.text === "string" ? record.text : null;
     if (!source || !text) return [];
-    return [{ source, text }];
+    const issue = typeof record.issue === "string" && record.issue.trim() ? record.issue : undefined;
+    return [issue ? { source, text, issue } : { source, text }];
   });
 }
 
