@@ -2,8 +2,8 @@
 
 ## 현재 운영 경로
 
-`collect.mjs`와 `rank-popular.mjs`를 분리한다. 외부 스케줄러가 매시 :05에 collect,
-:20에 rank 워크플로를 호출한다. 스케줄러 설정 자체는 이 저장소가 관리하지 않는다.
+`collect.mjs`와 `rank-popular.mjs`를 분리한다. 외부 스케줄러가 3시간마다 :05에 collect,
+:20에 rank 워크플로를 호출하도록 설정한다. 스케줄러 설정 자체는 이 저장소가 관리하지 않는다.
 
 ```text
 collect: X 목록 50개 + 유튜브 인기 제목 20개 + Google Trends RSS 전체 → raw_signals
@@ -134,7 +134,7 @@ flowchart TD
 | 다양성 | 코드 | 발견 점수·분야 → 최대 10개 |
 | 저장 | 코드 | 순위·원문 근거·실행 상태 → Postgres |
 
-수집과 랭킹은 별도 실행이다. 워크플로는 외부 스케줄러가 매시 :05에 수집, :20에 랭킹을 호출하도록 구성돼 있다. GitHub `workflow_dispatch`를 사용하며 같은 시각에 병렬 실행해 반쪽 데이터를 읽지 않도록 간격을 둔다. 외부 스케줄러의 실제 운영 상태는 별도 실행 기록으로 확인한다.
+수집과 랭킹은 별도 실행이다. 외부 스케줄러가 GitHub `workflow_dispatch`로 수집을 호출하고 15분 뒤에 랭킹을 호출한다. 실제 주기와 활성화 상태는 cron-job.org에서 확인한다.
 
 ## 1. 수집
 
@@ -604,8 +604,8 @@ npm run db:migrate    # 4) → 안 돌린 것만 DB에 적용 + __drizzle_migrat
 ### 8-3. GitHub Actions
 
 ```
-.github/workflows/collect.yml   매시간 :05      ← cron-job.org가 호출
-.github/workflows/rank.yml      매시간 :20      ← cron-job.org가 호출
+.github/workflows/collect.yml   5 */3 * * *     ← cron-job.org가 호출
+.github/workflows/rank.yml      20 */3 * * *    ← cron-job.org가 호출
 ```
 
 **시계는 GitHub 밖에 있다.** 두 워크플로 모두 트리거가 `workflow_dispatch` 하나뿐이고,
@@ -643,7 +643,7 @@ best-effort라 혼잡하면 지연되고 **밀린 회차는 소급 없이 버려
 | 항목    | collect                                                                                     | rank                    |
 | ------- | ------------------------------------------------------------------------------------------- | ----------------------- |
 | URL     | `POST https://api.github.com/repos/trend-drop-team/TrendDrop/actions/workflows/collect.yml/dispatches` | 〃 `rank.yml/dispatches` |
-| 주기    | 매시간 :05                                                                                  | 매시간 :20 (2026-10-14까지 2시간마다) |
+| 주기    | 3시간마다 :05 (`5 */3 * * *`)                                                               | 3시간마다 :20 (`20 */3 * * *`)       |
 | Body    | `{"ref":"master"}`                                                                          | 〃                      |
 
 공통 헤더:

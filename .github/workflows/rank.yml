@@ -5,7 +5,7 @@
 name: rank (1h)
 
 on:
-  # 유일한 트리거다. 외부 스케줄러(cron-job.org)가 매시간 :20에
+  # 유일한 트리거다. 외부 스케줄러(cron-job.org)가 3시간마다 :20에
   # workflow_dispatch API를 호출한다.
   # collect(:05)보다 15분 뒤인 이유 — 같은 시각에 걸면 collect가 아직
   # 쓰고 있는 버킷을 rank가 읽어 반쪽짜리 집계가 나온다. 수집 실측이
