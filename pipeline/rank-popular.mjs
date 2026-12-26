@@ -1,6 +1,6 @@
 /** DB의 최근 6시간 → 새 원문 추출 1회 → 별칭 연결 1회 → 통합 Top10. */
 import { loadRecentItems, loadExtractions, saveExtractions, startRun, finishRun, saveTrendSnapshots, loadRecentEvidenceLog, saveNewsEvidence, findRankedRun, closeDb } from "./store.mjs";
-import { eligibleRows, extractNew, candidatesOf, linkCandidates, scoreCandidates, cacheVersion, rankSkipReason, PROFILE } from "./trend-ranking.mjs";
+import { eligibleRows, extractNew, candidatesOf, linkCandidates, scoreCandidates, snapshotCounts, cacheVersion, rankSkipReason, PROFILE } from "./trend-ranking.mjs";
 import { pickEvidenceTargets, runEvidence } from "./evidence.mjs";
 import { collect as collectNews } from "./sources/gnews.mjs";
 import { generateJson, generateJsonWithRetry } from "./claude.mjs";
@@ -48,7 +48,7 @@ async function rank(rows, bucketAt) {
     const shown = String(JSON.stringify(group)).slice(0, 200).replace(/%/g, "%25");
     console.log(`::warning title=별칭 연결 그룹 버림::${reason} ${shown}`);
   }
-  const ranked = scoreCandidates(candidates, links.groups, { windowHours: hours, topN });
+  const ranked = scoreCandidates(candidates, links.groups, { topN, snapshots: snapshotCounts(rows) });
   console.log(JSON.stringify({ bucketAt, calls, windowHours: hours, extraction: { ...extraction, entries: undefined }, links, candidates: candidates.length, ranked }, null, 2));
   if (save) {
     const top = await saveTrendSnapshots(runId, bucketAt, ranked, { rankingProfile: PROFILE });

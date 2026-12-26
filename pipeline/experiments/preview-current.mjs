@@ -42,7 +42,7 @@ try {
   report.extraction = await extractNew(rows, cache, { generate });
   report.candidates = candidatesOf(rows, cache);
   report.links = await linkCandidates(report.candidates, { generate });
-  report.ranked = scoreCandidates(report.candidates, report.links.groups, { windowHours: 1 });
+  report.ranked = scoreCandidates(report.candidates, report.links.groups);
 } catch (error) {
   report.error = error.message;
   process.exitCode = 1;
