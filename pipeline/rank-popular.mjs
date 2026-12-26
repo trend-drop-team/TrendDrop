@@ -1,6 +1,6 @@
-/** DB의 최근 6시간 → 새 원문 추출 1회 → 별칭 연결 1회 → 통합 Top10. */
+/** DB의 최근 6시간 → 새 원문 추출 1회 → 별칭 연결 1회 → 통합 Top20. */
 import { loadRecentItems, loadExtractions, saveExtractions, startRun, finishRun, saveTrendSnapshots, loadRecentEvidenceLog, saveNewsEvidence, findRankedRun, closeDb } from "./store.mjs";
-import { eligibleRows, extractNew, candidatesOf, linkCandidates, scoreCandidates, snapshotCounts, cacheVersion, rankSkipReason, PROFILE } from "./trend-ranking.mjs";
+import { eligibleRows, extractNew, candidatesOf, linkCandidates, scoreCandidates, snapshotCounts, cacheVersion, rankSkipReason, PROFILE, DEFAULT_TOP_N } from "./trend-ranking.mjs";
 import { pickEvidenceTargets, runEvidence } from "./evidence.mjs";
 import { collect as collectNews } from "./sources/gnews.mjs";
 import { generateJson, generateJsonWithRetry } from "./claude.mjs";
@@ -30,7 +30,7 @@ const generate = (model, system, user, schema) =>
 
 const save = process.argv.includes("--save");
 const hours = Number(process.env.HOURS ?? 6);
-const topN = Number(process.env.TOP_N ?? 10);
+const topN = Number(process.env.TOP_N ?? DEFAULT_TOP_N);
 if (!Number.isInteger(hours) || hours < 1 || !Number.isInteger(topN) || topN < 1) throw new Error("HOURS와 TOP_N은 양의 정수여야 합니다.");
 if (process.argv.some((arg) => ["--general", "--culture", "--no-review"].includes(arg))) throw new Error("기존 랭킹 프로필 옵션은 더 이상 지원하지 않습니다.");
 let runId;

@@ -132,6 +132,8 @@ export async function linkCandidates(candidates, { generate = generateJson, mode
   return { ...validateLinks(result, candidates), requests: 1, model };
 }
 
+export const DEFAULT_TOP_N = 20;
+
 /** 소스별로 창 안에서 실제 수집된 회차 수. 후보가 아니라 원문에서 센다 — 추출이 다음 실행으로 밀린 회차도 수집된 회차다. */
 export function snapshotCounts(rows) {
   const buckets = { xtrends: new Set(), gtrends: new Set() };
@@ -145,7 +147,7 @@ export function snapshotCounts(rows) {
  * (3시간 주기·6시간 창이면 계속 1위여도 100/6점).
  * snapshots를 생략하면 후보의 관측에서 세는데, 후보가 되지 못한 회차가 빠지므로 원문이 있는 호출부는 snapshotCounts(rows)를 넘긴다.
  */
-export function scoreCandidates(candidates, groups, { topN = 10, snapshots = snapshotCounts(candidates.flatMap((c) => c.observations)) } = {}) {
+export function scoreCandidates(candidates, groups, { topN = DEFAULT_TOP_N, snapshots = snapshotCounts(candidates.flatMap((c) => c.observations)) } = {}) {
   const average = (points, site) => [...points.values()].reduce((a, b) => a + b, 0) / Math.max(snapshots[site], 1);
   const byId = new Map(candidates.map((c) => [c.id, { ...c, observations: [...c.observations] }]));
   for (const group of groups) {

@@ -62,6 +62,13 @@ test("추출이 밀려 후보가 없는 회차도 수집 회차로 세어 이전
   assert.deepEqual(ranked.map((c) => [c.term, c.score]), [["이전1위", 12.5]]);
 });
 
+test("기본 저장 개수는 20개다", () => {
+  const rows = Array.from({ length: 25 }, (_, i) => row("xtrends", `말${i}`, i + 1));
+  const ranked = scoreCandidates(candidatesOf(rows, new Map()), []);
+  assert.equal(ranked.length, 20);
+  assert.equal(ranked.at(-1).term, "말19");
+});
+
 test("신규 원문 51개도 1회만 추출하고 초과분은 다음 실행에서 처리", async () => {
   const rows = Array.from({ length: 51 }, (_, i) => row("youtube", `키워드${i}`));
   let calls = 0;

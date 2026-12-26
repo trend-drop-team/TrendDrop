@@ -7,7 +7,7 @@
 
 ```text
 collect: X 목록 50개 + 유튜브 인기 제목 20개 + Google Trends RSS 전체 → raw_signals
-rank: 최근 6시간 → 유튜브·RSS Haiku 새 원문 추출 → Haiku 전체 후보 별칭 연결 → 점수 → Top10
+rank: 최근 6시간 → 유튜브·RSS Haiku 새 원문 추출 → Haiku 전체 후보 별칭 연결 → 점수 → Top20
 (--save 시 최신 버킷에 이미 성공·partial 랭킹이 있으면 Claude 호출 없이 `::warning`으로 건너뜀 — 버킷당 랭킹 1회, #91)
 ```
 
@@ -80,7 +80,7 @@ Claude Messages API의 JSON Schema 출력으로 요청하며 입력 ID 누락·�
 (3시간 주기·6시간 창에서 계속 1위가 16.7점). 회차 수는 소스별로 따로 세므로 한 소스의 수집 실패가 다른 소스 점수를 바꾸지 않는다.
 유튜브는 반복 버킷·같은 채널을 중복 가산하지 않는다. 채널 ID가 없으면 영상 ID로 구분한다.
 소스 점수가 양수인 소스 2개는 10점, 3개는 20점을 추가한다.
-교차 소스는 필수 조건이 아니며 단독 후보도 Top10에 들어갈 수 있다.
+교차 소스는 필수 조건이 아니며 단독 후보도 Top20에 들어갈 수 있다.
 검색량·조회수는 저장하지만 현재 초기 점수에는 사용하지 않는다.
 
 ### 실행과 기록
@@ -91,7 +91,7 @@ Claude Messages API의 JSON Schema 출력으로 요청하며 입력 ID 누락·�
 - `node --env-file=.env.local pipeline/experiments/preview-current.mjs`: 현재 한 회차를 수집해
   DB 저장 없이 실행한다. `/tmp/trenddrop-138-preview/report.json`에 실제 입력·응답·점수를 기록한다.
   이 실험은 1시간 창으로 계산한다. `--replay`는 저장된 수집 데이터를 재사용하고 Claude만 다시 호출한다.
-- `HOURS` 기본 6, `TOP_N` 기본 10. `--general`, `--culture`, `--no-review`는 지원하지 않는다.
+- `HOURS` 기본 6, `TOP_N` 기본 20. `--general`, `--culture`, `--no-review`는 지원하지 않는다.
 - Actions collect에 `X_BEARER_TOKEN`, `YOUTUBE_API_KEY`, `DATABASE_URL`, rank에
   `ANTHROPIC_API_KEY`, `DATABASE_URL` 시크릿이 필요하다.
 - 테이블은 기존 `raw_signals`, `text_extractions`, `collection_runs`, `trend_snapshots`를 사용한다.
@@ -120,7 +120,7 @@ flowchart TD
     D --> E["코드: 근거·발견 점수·후보 60개"]
     E --> F["Flash: 근거 기반 통합 편집"]
     F --> G["코드: 선택 근거 재집계·분야 조정"]
-    G --> H["Top10·실행 로그 저장"]
+    G --> H["Top20·실행 로그 저장"]
 ```
 
 | 단계 | 실행 주체 | 입력 → 출력 |
@@ -471,7 +471,7 @@ DISCOVERY_EXTRACT_MODELS=gemini-3.8-flash node --env-file=.env.local pipeline/ra
 node --test pipeline/*.test.mjs
 ```
 
-필수 환경 변수는 수집의 DATABASE_URL·YOUTUBE_API_KEY, 랭킹의 DATABASE_URL·GEMINI_API_KEY다. 유튜브 REGION_CODE 기본값은 KR다. HOURS 기본 6, TOP_N 기본 10이다. 환경 파일·키·연결 문자열은 커밋하지 않는다.
+필수 환경 변수는 수집의 DATABASE_URL·YOUTUBE_API_KEY, 랭킹의 DATABASE_URL·GEMINI_API_KEY다. 유튜브 REGION_CODE 기본값은 KR다. HOURS 기본 6, TOP_N 기본 20이다. 환경 파일·키·연결 문자열은 커밋하지 않는다.
 
 ### 무료 한도를 보존하는 오프라인 편집 테스트
 
