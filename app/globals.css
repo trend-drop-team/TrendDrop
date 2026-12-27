@@ -2759,18 +2759,22 @@ body {
   color: var(--on-accent);
 }
 
-/* 밝은 테마의 주황 채움은 흰 글자와 대비가 2.2~2.8:1이라, 글자를 얹는 채움만 진한 주황으로 바꾼다.
-   .primary-button는 accent→accent-2 그라디언트라 옅은 쪽(accent-2) 구간은 대비가 1.47:1까지
-   떨어진다(#168, 실측) — 그라디언트 전체를 단색 accent-text로 바꿔 전 구간을 6.37:1로 맞춘다. */
+/* 밝은 테마의 주황 채움은 흰 글자와 대비가 2.2~2.8:1이라, 글자를 얹는 채움만 진한 주황으로 바꾼다. */
 :root[data-theme="warm"] .period-button[aria-pressed="true"],
 :root[data-theme="warm"] .category-tab.is-feed[aria-pressed="true"],
 :root[data-theme="warm"] .filter-chip.active,
 :root[data-theme="warm"] .app-drawer-login,
 :root[data-theme="warm"] .login-brand-mark,
 :root[data-theme="warm"] .ui-btn-primary,
-:root[data-theme="warm"] .ip-install,
-:root[data-theme="warm"] .primary-button {
+:root[data-theme="warm"] .ip-install {
   background: var(--accent-text);
+}
+
+/* .primary-button는 accent→accent-2 그라디언트라 옅은 쪽(accent-2) 구간은 흰 글자 대비가
+   1.47:1까지 떨어진다(#168, 실측). 그라디언트는 그대로 두고 글자색만 어두운 --text로 바꾸면
+   두 구간 모두 6:1 이상(accent 6.19:1, accent-2 12.00:1)이라 별도 배경 교체가 필요 없다. */
+:root[data-theme="warm"] .primary-button {
+  color: var(--text);
 }
 
 /* --- 온보딩 오버레이 --- */
