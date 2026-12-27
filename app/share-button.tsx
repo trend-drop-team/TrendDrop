@@ -97,7 +97,7 @@ export default function ShareButton({ path, title, text, label = "공유" }: Pro
       className="share-btn"
       data-phase={phase}
       onClick={share}
-      aria-label={`${title} 공유하기`}
+      aria-label={`${label}, ${title}`}
     >
       <span className="share-btn-icon" aria-hidden="true">
         ↗
