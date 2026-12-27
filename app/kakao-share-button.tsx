@@ -32,6 +32,13 @@ const MESSAGE: Record<Phase, string | null> = {
   failed: "공유 실패",
 };
 
+/** "카카오톡으로"/"스레드로"처럼 마지막 글자의 받침 유무로 "으로"/"로"가 갈린다. */
+function withObjectParticle(word: string): string {
+  const code = word.charCodeAt(word.length - 1);
+  const hasBatchim = code >= 0xac00 && code <= 0xd7a3 && (code - 0xac00) % 28 !== 0;
+  return `${word}${hasBatchim ? "으로" : "로"}`;
+}
+
 function getKakao(): KakaoSdk | null {
   const kakao = window.Kakao;
   const key = process.env.NEXT_PUBLIC_KAKAO_JS_KEY;
@@ -97,7 +104,7 @@ export default function KakaoShareButton({ path, title, text, label = "카카오
       className="share-btn kakao-share-btn"
       data-phase={phase}
       onClick={share}
-      aria-label={`${title} 카카오톡으로 공유하기`}
+      aria-label={`${withObjectParticle(label)} 공유, ${title}`}
     >
       <span className="share-btn-icon" aria-hidden="true">K</span>
       <span className="share-btn-label">{message ?? label}</span>
