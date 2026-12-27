@@ -161,7 +161,10 @@
 @container app (max-width: 640px) {
   .login-page-shell { --login-chrome: calc(var(--tabbar-gap) * 2 + 62px + env(safe-area-inset-bottom)); place-items: stretch; padding: 28px 10px 16px; }
   .login-page { grid-template-rows: 1fr auto; align-content: space-between; gap: 28px; width: 100%; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
-  .login-intro { align-self: center; }
+  /* align-self: center였을 때는 intro가 1fr 트랙 안에서 가운데 정렬돼, 키 큰 화면일수록
+     intro와 버튼 사이 빈 칸이 뷰포트 높이에 비례해 커졌다(#169) — end로 트랙 바닥에 붙이면
+     그 여유 공간이 전부 intro 위쪽으로만 가서, intro-버튼 간격은 항상 위 gap(28px) 그대로다. */
+  .login-intro { align-self: end; }
 }
 @media (max-height: 700px) {
   @container app (max-width: 640px) {
