@@ -397,6 +397,15 @@ h3 {
   line-height: 1.05;
 }
 
+/* 404 제목은 의미상 h1이지만(#168), 다른 패널 제목(h3)과 같은 톤으로 보여야 해서 h1의
+   큰 기본 크기만 되돌린다. */
+.notfound-title {
+  max-width: none;
+  font-size: 1.4rem;
+  margin: 8px 0 0;
+  line-height: 1.05;
+}
+
 h2 {
   font-size: clamp(1.75rem, 3vw, 2.8rem);
 }
@@ -2759,6 +2768,13 @@ body {
 :root[data-theme="warm"] .ui-btn-primary,
 :root[data-theme="warm"] .ip-install {
   background: var(--accent-text);
+}
+
+/* .primary-button는 accent→accent-2 그라디언트라 옅은 쪽(accent-2) 구간은 흰 글자 대비가
+   1.47:1까지 떨어진다(#168, 실측). 그라디언트는 그대로 두고 글자색만 어두운 --text로 바꾸면
+   두 구간 모두 6:1 이상(accent 6.19:1, accent-2 12.00:1)이라 별도 배경 교체가 필요 없다. */
+:root[data-theme="warm"] .primary-button {
+  color: var(--text);
 }
 
 /* --- 온보딩 오버레이 --- */
