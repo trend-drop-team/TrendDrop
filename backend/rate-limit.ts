@@ -158,7 +158,52 @@ function requestResource(request: Request): string {
   return `${request.method}:${url.pathname}:${url.searchParams.toString()}`;
 }
 
-export function createRateLimiter(store: RateLimitStore, kind: "read" | "write" | "oauth"): RequestHandler {
+/**
+ * 분당 한도는 경로 구분 없이 신원 하나에 묶인 공용 카운터다(위 requestResource는 버스트에만
+ * 쓰인다). `/api/trends/timeline`은 다른 읽기 응답보다 11~217배 무거워(실측 102,735B, #164/#175)
+ * 이 공용 예산을 그대로 두면 익명 IP 하나가 이 경로만 반복 호출해 분당 최대 123MB
+ * (anonymousIpPerMinute 1,200 × 102,735B)를 쓸 수 있다 — 로그인 사용자도 정도만 작을 뿐
+ * (userPerMinute 120 × 102,735B ≈ 12MB/분) 같은 문제라 캡을 익명 IP로 한정하지 않고 "검증된
+ * SSR이 아닌 모든 신원"에 적용한다. 로그인 사용자의 timeline 한도가 이 캡으로 60/분까지
+ * 좁혀지는 건(기존 120/분의 절반) 의도된 것이다 — 바이트 비용은 로그인 여부와 무관하다.
+ *
+ * 이 캡은 일반 카운터의 `minuteLimit` 값 자체를 낮추는 게 아니라 `heavy:${kind}:${identity}`라는
+ * **별도 카운터**를 하나 더 둔다 — 같은 카운터를 공유한 채 임계값만 낮추면, 그 신원이 다른
+ * 경로(categories 등)에서 쓴 요청까지 이 카운터에 함께 쌓여 timeline을 한 번도 안 불렀는데도
+ * 막히는 오탐이 난다(NAT 공유 IP가 다른 경로로 60회 넘게 쓴 뒤 timeline 첫 호출이 막히는 식).
+ * 별도 카운터면 timeline 호출만 집계되고, 일반 카운터에도 그대로 집계돼 전체 예산은 깎인다.
+ * 키에 `kind`를 넣은 건 이 메커니즘을 나중에 다른 kind의 라우트에도 쓸 때 서로 다른 heavy
+ * 예산이 우연히 같은 키로 뭉치지 않게 하기 위해서다(오늘은 kind="read" 하나뿐이라 영향 없음).
+ *
+ * 검증된 SSR 신원(serverRequest)은 HMAC 서명이라 외부에서 위조해 이 경로를 반복 호출할 수
+ * 없으므로 이 캡을 적용하지 않는다 — 전체 사이트의 정상 집계 트래픽까지 깎을 이유가 없다.
+ *
+ * `createRateLimiter`를 그 라우트 등록 지점(backend/server.ts)에서 호출할 때 `minuteLimitCap`으로
+ * 넘긴다 — request.path 문자열과 비교하는 방식은 Express가 기본으로 관대하게 처리하는 trailing
+ * slash·대소문자 변형(`/api/trends/timeline/`, `/API/...`)으로 쉽게 우회된다. 라우트별 리미터
+ * 인스턴스를 쓰면 Express 라우팅이 그 변형들을 어떻게 정규화하든 같은 핸들러·같은 미들웨어로
+ * 들어오므로 우회할 수 없다.
+ */
+export const HEAVY_READ_MINUTE_CAP = 60;
+
+/**
+ * Two independent counters can both deny the same request (e.g. a 60s burst cooldown on the
+ * general counter plus a 2-second-remaining heavy-route window). Picking whichever denial happens
+ * to come first would understate Retry-After and make the client retry right into the other,
+ * still-active denial — so when more than one denies, the longest wait wins.
+ */
+export function pickDenial(general: LimitResult, heavy: LimitResult | null): LimitResult {
+  const heavyIsWorseDenial = heavy !== null && !heavy.allowed && (general.allowed || heavy.retryAfterSeconds > general.retryAfterSeconds);
+  if (heavyIsWorseDenial) return heavy;
+  if (!general.allowed) return general;
+  return { allowed: true, retryAfterSeconds: 0 };
+}
+
+export function createRateLimiter(
+  store: RateLimitStore,
+  kind: "read" | "write" | "oauth",
+  options: { minuteLimitCap?: number } = {},
+): RequestHandler {
   return async (request, response, next) => {
     try {
       // A verified session is only a quota identity here, never an authorization decision.
@@ -167,16 +212,44 @@ export function createRateLimiter(store: RateLimitStore, kind: "read" | "write" 
       const identity = serverRequest ? "server" : userId !== null ? `user:${userId}` : `ip:${requestIp(request)}`;
       const minuteLimit = kind === "oauth" ? RATE_POLICY.oauthPerMinute : kind === "write" ? RATE_POLICY.writesPerMinute :
         serverRequest ? RATE_POLICY.serverPerMinute : userId !== null ? RATE_POLICY.userPerMinute : RATE_POLICY.anonymousIpPerMinute;
-      const result = await store.consume({
-        subject: `${kind}:${identity}`,
-        resource: requestResource(request),
-        minuteLimit,
-        burstLimit: kind !== "read" || serverRequest ? 0 : userId !== null ? RATE_POLICY.userBurst : RATE_POLICY.anonymousBurst,
-        now: Date.now(),
-      });
-      if (result.allowed) { next(); return; }
-      response.set("Cache-Control", "private, no-store").set("Retry-After", String(result.retryAfterSeconds));
-      response.status(429).json({ error: "too many requests" });
+      const resource = requestResource(request);
+      const now = Date.now();
+      const heavyApplies = options.minuteLimitCap !== undefined && !serverRequest;
+      // Run both consumes concurrently rather than sequentially — this route is already the slowest
+      // one (that's the reason it has a cap at all), so a second awaited round trip would double its
+      // middleware latency. The trade-off: a request the general check rejects still consumes one
+      // heavy-counter slot; that's a bounded, self-healing (60s window) overcount, not a bypass.
+      //
+      // allSettled, not all: a store error on one call must never discard a denial the OTHER call
+      // already computed — Promise.all would reject the whole pair and turn a legitimate 429 (with
+      // its correct Retry-After) into a generic 503, which is both wrong and, for the narrow heavy
+      // counter especially, something a client would hit far more than the error rate alone implies.
+      const [generalSettled, heavySettled] = await Promise.allSettled([
+        store.consume({
+          subject: `${kind}:${identity}`,
+          resource,
+          minuteLimit,
+          burstLimit: kind !== "read" || serverRequest ? 0 : userId !== null ? RATE_POLICY.userBurst : RATE_POLICY.anonymousBurst,
+          now,
+        }),
+        heavyApplies
+          ? store.consume({ subject: `heavy:${kind}:${identity}`, resource, minuteLimit: options.minuteLimitCap!, burstLimit: 0, now })
+          : Promise.resolve(null),
+      ]);
+      const general = generalSettled.status === "fulfilled" ? generalSettled.value : null;
+      const heavy = heavySettled.status === "fulfilled" ? heavySettled.value : null;
+      const final = pickDenial(general ?? { allowed: true, retryAfterSeconds: 0 }, heavy);
+      if (!final.allowed) {
+        response.set("Cache-Control", "private, no-store").set("Retry-After", String(final.retryAfterSeconds));
+        response.status(429).json({ error: "too many requests" });
+        return;
+      }
+      // No definitive denial on either side, but at least one store call still failed outright —
+      // fail closed, same as a single-call failure always has.
+      if (generalSettled.status === "rejected" || heavySettled.status === "rejected") {
+        throw generalSettled.status === "rejected" ? generalSettled.reason : (heavySettled as PromiseRejectedResult).reason;
+      }
+      next(); return;
     } catch {
       // A store outage must not silently turn distributed protection into independent per-instance limits.
       response.set("Cache-Control", "private, no-store").set("Retry-After", "5");

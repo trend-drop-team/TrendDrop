@@ -20,7 +20,7 @@ import { isDbConfigured } from "../db/index.ts";
 import { isAdmin } from "../server/services/user.service.ts";
 import { getAdminOverview } from "../server/services/admin.service.ts";
 import { getDocList } from "../lib/docs.ts";
-import { configuredRateLimitStore, createRateLimiter, requestIp, type RateLimitStore } from "./rate-limit.ts";
+import { configuredRateLimitStore, createRateLimiter, HEAVY_READ_MINUTE_CAP, requestIp, type RateLimitStore } from "./rate-limit.ts";
 
 // Render and other PaaS providers inject PORT; BACKEND_PORT is kept for local development.
 const port = Number(process.env.PORT ?? process.env.BACKEND_PORT ?? 4000);
@@ -141,6 +141,7 @@ export function createApp(overrides: Partial<BackendDependencies> = {}) {
   const oauthCallbackLimiter = createRateLimiter(store, "oauth");
   const watchlistWriteLimiter = createRateLimiter(store, "write");
   const readLimiter = createRateLimiter(store, "read");
+  const timelineReadLimiter = createRateLimiter(store, "read", { minuteLimitCap: HEAVY_READ_MINUTE_CAP });
 
   async function requireAdmin(request: Request, response: Response, next: NextFunction) {
     try {
@@ -289,7 +290,7 @@ export function createApp(overrides: Partial<BackendDependencies> = {}) {
     } catch (error) { next(error); }
   });
 
-  app.get("/api/trends/timeline", readLimiter, async (request, response, next) => {
+  app.get("/api/trends/timeline", timelineReadLimiter, async (request, response, next) => {
     try {
       const value = request.query.limit;
       response.json(await dependencies.getTimeline(parseLimit(typeof value === "string" ? value : null)));
