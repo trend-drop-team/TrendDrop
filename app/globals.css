@@ -397,6 +397,15 @@ h3 {
   line-height: 1.05;
 }
 
+/* 404 제목은 의미상 h1이지만(#168), 다른 패널 제목(h3)과 같은 톤으로 보여야 해서 h1의
+   큰 기본 크기만 되돌린다. */
+.notfound-title {
+  max-width: none;
+  font-size: 1.4rem;
+  margin: 8px 0 0;
+  line-height: 1.05;
+}
+
 h2 {
   font-size: clamp(1.75rem, 3vw, 2.8rem);
 }
@@ -2750,14 +2759,17 @@ body {
   color: var(--on-accent);
 }
 
-/* 밝은 테마의 주황 채움은 흰 글자와 대비가 2.2~2.8:1이라, 글자를 얹는 채움만 진한 주황으로 바꾼다. */
+/* 밝은 테마의 주황 채움은 흰 글자와 대비가 2.2~2.8:1이라, 글자를 얹는 채움만 진한 주황으로 바꾼다.
+   .primary-button는 accent→accent-2 그라디언트라 옅은 쪽(accent-2) 구간은 대비가 1.47:1까지
+   떨어진다(#168, 실측) — 그라디언트 전체를 단색 accent-text로 바꿔 전 구간을 6.37:1로 맞춘다. */
 :root[data-theme="warm"] .period-button[aria-pressed="true"],
 :root[data-theme="warm"] .category-tab.is-feed[aria-pressed="true"],
 :root[data-theme="warm"] .filter-chip.active,
 :root[data-theme="warm"] .app-drawer-login,
 :root[data-theme="warm"] .login-brand-mark,
 :root[data-theme="warm"] .ui-btn-primary,
-:root[data-theme="warm"] .ip-install {
+:root[data-theme="warm"] .ip-install,
+:root[data-theme="warm"] .primary-button {
   background: var(--accent-text);
 }
 

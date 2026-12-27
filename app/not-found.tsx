@@ -12,7 +12,9 @@ export default function NotFound() {
           <div className="panel-heading">
             <div>
               <p className="section-kicker">404</p>
-              <h3>찾으시는 페이지가 없습니다</h3>
+              {/* 이 라우트엔 h1이 없어(레이아웃도 안 둠) axe page-has-heading-one에 걸렸다(#168).
+                  의미상 h1이 맞지만 시각적으로는 다른 패널의 h3 제목과 톤을 맞춘다. */}
+              <h1 className="notfound-title">찾으시는 페이지가 없습니다</h1>
             </div>
           </div>
 
