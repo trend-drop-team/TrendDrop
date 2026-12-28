@@ -2377,7 +2377,10 @@ body {
 .heat-scroll {
   overflow-x: auto;
   border-radius: var(--radius-sm);
-  /* 오른쪽 열이 잘려 보일 때 "더 있음"을 알리는 페이드 */
+}
+
+/* 오른쪽에 열이 더 있을 때만 페이드한다 — 늘 켜 두면 끝까지 밀었을 때 '지금' 열이 흐려진다. */
+.heat-scroll.has-more {
   -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
   mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
 }
@@ -2393,7 +2396,8 @@ body {
   position: sticky;
   left: 0;
   z-index: 1;
-  background: var(--surface);
+  /* 밝은 테마의 --surface는 반투명이라, 밑으로 밀려난 셀이 비치지 않게 불투명한 --bg를 깐다. */
+  background: linear-gradient(var(--surface), var(--surface)) var(--bg);
   text-align: left;
 }
 
@@ -3777,4 +3781,95 @@ body {
 
 .rank-more:hover {
   background: var(--surface-soft);
+}
+
+/* ---------------------------------------------------------------- */
+/* 터치 타깃 44px (#167) — 보이는 크기는 두고 누를 수 있는 영역만 넓힌다 */
+/* ---------------------------------------------------------------- */
+
+.app-menu-button,
+.app-brand,
+.header-search,
+.live-toggle,
+.share-btn,
+.tm-play,
+.past-now,
+.period-button,
+.category-tab,
+.saved-chip,
+.rank-star,
+.rank-detail-link,
+.onb-chip,
+.app-drawer-fine,
+.theme-toggle,
+.td-back {
+  position: relative;
+}
+
+.app-menu-button::after,
+.app-brand::after,
+.header-search::after,
+.live-toggle::after,
+.share-btn::after,
+.tm-play::after,
+.past-now::after,
+.period-button::after,
+.category-tab::after,
+.saved-chip::after,
+.rank-star::after,
+.rank-detail-link::after,
+.onb-chip::after,
+.app-drawer-fine::after,
+.theme-toggle::after,
+.td-back::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100%, 44px);
+  height: max(100%, 44px);
+  transform: translate(-50%, -50%);
+}
+
+/* 가로 스크롤 컨테이너는 세로로 넘친 히트 영역도 잘라낸다 — 여백을 주고 음수 마진으로 자리는 되돌린다. */
+.category-tabs {
+  padding-block: 4px 6px;
+  margin-block: -4px;
+}
+
+/* 여러 줄로 접혔을 때 위아래 줄의 히트 영역이 겹치지 않을 간격. */
+.saved-chips {
+  row-gap: 16px;
+}
+
+.tm-range {
+  height: 44px;
+  margin-block: -13px;
+}
+
+.compare-pick {
+  padding-block: 0;
+}
+
+.compare-select {
+  min-height: 44px;
+}
+
+@container app (max-width: 640px) {
+  .board-title-row {
+    row-gap: 16px;
+  }
+
+  /* 표 행은 서로 붙어 있어 히트 영역만 넓히면 겹친다 — 행 높이 자체를 키운다. */
+  .heat-cat {
+    min-height: 44px;
+  }
+}
+
+/* 패널 제목 — 헤딩 레벨(h1·h2)은 문서 구조로 정하고, 크기는 레벨과 무관하게 같다. */
+.panel-title {
+  max-width: none;
+  margin: 8px 0 0;
+  font-size: 1.4rem;
+  line-height: 1.05;
 }

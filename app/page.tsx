@@ -64,7 +64,7 @@ export default async function HomePage() {
             <div className="panel-heading">
               <div>
                 <p className="section-kicker">RANKING</p>
-                <h3>아직 집계된 트렌드가 없습니다</h3>
+                <h1 className="panel-title">아직 집계된 트렌드가 없습니다</h1>
               </div>
             </div>
             <div className="empty-state-box">
@@ -121,7 +121,7 @@ export default async function HomePage() {
             <div className="panel-heading">
               <div>
                 <p className="section-kicker">WATCHLIST</p>
-                <h3>예비 급상승 키워드</h3>
+                <h2 className="panel-title">예비 급상승 키워드</h2>
               </div>
             </div>
             <ul className="watchlist">

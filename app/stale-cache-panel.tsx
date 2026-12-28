@@ -23,7 +23,7 @@ export default function StaleCachePanel({ cacheKey }: { cacheKey: string | null 
       <div className="panel-heading">
         <div>
           <p className="section-kicker">CACHED · {stale.agoLabel}</p>
-          <h3>{stale.heading}</h3>
+          <h2 className="panel-title">{stale.heading}</h2>
         </div>
       </div>
       <ul className="watchlist">

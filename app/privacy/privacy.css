@@ -18,7 +18,7 @@
 .privacy-section p { margin: 0 0 12px; }
 .privacy-section ul { margin: 0 0 16px; padding-left: 20px; }
 .privacy-section li { margin-bottom: 10px; }
-.privacy-section a { color: var(--accent-3-text); text-decoration: underline; text-underline-offset: 3px; }
+.privacy-section a { color: var(--accent-3-text); text-decoration: underline; text-underline-offset: 3px; padding-block: 10px; }
 
 .privacy-todo {
   display: inline-block;
@@ -29,11 +29,11 @@
   color: var(--muted);
 }
 
-.privacy-back { display: inline-block; margin-top: 16px; color: var(--muted); text-decoration: none; }
+.privacy-back { display: inline-flex; align-items: center; min-height: 44px; margin-top: 8px; color: var(--muted); text-decoration: none; }
 .privacy-back:hover { color: var(--text); }
 
 @container app (max-width: 480px) {
   .privacy { padding-top: 32px; }
 }
 
-.login-legal a { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+.login-legal a { padding-block: 13px; color: var(--text); text-decoration: underline; text-underline-offset: 3px; }

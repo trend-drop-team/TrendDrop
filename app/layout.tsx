@@ -92,6 +92,8 @@ export default async function RootLayout({
     <html
       lang="ko"
       data-theme="dark"
+      // globals.css의 부드러운 스크롤이 페이지 이동에는 걸리지 않게 Next에 알린다.
+      data-scroll-behavior="smooth"
       suppressHydrationWarning
       className={`${notoSansKr.variable} ${spaceGrotesk.variable}`}
     >
