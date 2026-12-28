@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { NextRequest } from "next/server";
 import { proxy } from "../proxy.ts";
-import { keywordApiPath, trendPath, validKeywordId } from "./keyword-url.ts";
+import { decodeSlugParam, keywordApiPath, trendPath, validKeywordId } from "./keyword-url.ts";
 
 test("ID URL은 숫자 legacy slug와 충돌하지 않고 구 DTO는 기존 주소를 보존한다", () => {
   assert.equal(trendPath("123", 7), "/trend/id/7");
@@ -12,6 +12,14 @@ test("ID URL은 숫자 legacy slug와 충돌하지 않고 구 DTO는 기존 주�
   assert.equal(trendPath("a b/c", Number.NaN), "/trend/a%20b%2Fc");
   assert.equal(validKeywordId(2_147_483_647), true);
   assert.equal(validKeywordId(2_147_483_648), false);
+});
+
+test("인코딩 상태가 다른 라우트 slug도 같은 API 경로 하나로 모인다 (#165)", () => {
+  const slug = "여름-쿨톤-메이크업";
+  const encoded = encodeURIComponent(slug);
+  assert.equal(keywordApiPath(decodeSlugParam(encoded)), `/api/keywords/${encoded}`);
+  assert.equal(keywordApiPath(decodeSlugParam(slug)), `/api/keywords/${encoded}`);
+  assert.equal(decodeSlugParam("%E0%A4%A"), "%E0%A4%A", "잘못된 인코딩은 던지지 않는다");
 });
 
 test("legacy 텍스트·숫자·id 이미지 주소는 query를 유지한 정확한301이며 없는ID는 prestream404다", async () => {

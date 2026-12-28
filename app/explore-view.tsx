@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { PENDING_CATEGORY_KEY } from "@/app/command-palette";
 import { apiUrl } from "@/lib/api-url";
@@ -170,6 +170,32 @@ export default function ExploreView({
 }: Props) {
   const router = useRouter();
 
+  const heatScrollRef = useRef<HTMLDivElement>(null);
+  const heatAtEndRef = useRef(true);
+  const [heatAtEnd, setHeatAtEnd] = useState(true);
+
+  const updateHeatAtEnd = useCallback((element: HTMLDivElement) => {
+    // 확대·고해상도에서는 scrollLeft가 소수라 끝에서도 1px 안쪽 오차가 남는다.
+    const atEnd = element.scrollLeft + element.clientWidth >= element.scrollWidth - 1;
+    heatAtEndRef.current = atEnd;
+    setHeatAtEnd(atEnd);
+  }, []);
+
+  // 가장 중요한 최신 열('지금')이 맨 오른쪽이라, 좁은 화면에서는 끝까지 민 상태로 시작한다(#166).
+  // 화면 회전·웹폰트 적용으로 폭이 바뀌어도, 사용자가 왼쪽으로 밀어 두지 않았다면 끝을 유지한다.
+  useEffect(() => {
+    const element = heatScrollRef.current;
+    const table = element?.firstElementChild;
+    if (!element || !table) return;
+    const observer = new ResizeObserver(() => {
+      if (heatAtEndRef.current) element.scrollLeft = element.scrollWidth;
+      updateHeatAtEnd(element);
+    });
+    observer.observe(element);
+    observer.observe(table);
+    return () => observer.disconnect();
+  }, [updateHeatAtEnd]);
+
   const [slugA, setSlugA] = useState(keywords[0]?.slug ?? "");
   const [slugB, setSlugB] = useState(keywords[1]?.slug ?? keywords[0]?.slug ?? "");
 
@@ -217,7 +243,11 @@ export default function ExploreView({
           <p className="explore-hint">행을 누르면 그 카테고리로 랭킹이 좁혀집니다</p>
         </div>
 
-        <div className="heat-scroll">
+        <div
+          ref={heatScrollRef}
+          className={`heat-scroll${heatAtEnd ? "" : " has-more"}`}
+          onScroll={(event) => updateHeatAtEnd(event.currentTarget)}
+        >
           <table className="heat-table">
             <thead>
               <tr>

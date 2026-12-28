@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import StaleCachePanel from "@/app/stale-cache-panel";
+import { decodeSlugParam } from "@/lib/keyword-url";
 
 const RETRY_HINT_SECONDS = "10~20초";
 // 세그먼트 재마운트마다 컴포넌트 state는 날아가므로, 반복 실패 판단은 모듈 스코프
@@ -16,7 +17,7 @@ let retryAttempts = 0;
 function cacheKeyFor(pathname: string): string | null {
   if (pathname === "/") return "home";
   if (pathname === "/explore") return "explore";
-  if (pathname.startsWith("/trend/")) return `trend:${pathname.slice("/trend/".length)}`;
+  if (pathname.startsWith("/trend/")) return `trend:${decodeSlugParam(pathname.slice("/trend/".length))}`;
   return null;
 }
 
@@ -65,7 +66,7 @@ export default function AppError({
           <div className="panel-heading">
             <div>
               <p className="section-kicker">ERROR</p>
-              <h3>트렌드 데이터를 불러오지 못했습니다</h3>
+              <h1 className="panel-title">트렌드 데이터를 불러오지 못했습니다</h1>
             </div>
           </div>
 

@@ -26,7 +26,7 @@ export default function RateLimitedNotice({
           <div className="panel-heading">
             <div>
               <p className="section-kicker">BUSY</p>
-              <h3>요청이 많아 잠시 제한되고 있습니다</h3>
+              <h1 className="panel-title">요청이 많아 잠시 제한되고 있습니다</h1>
             </div>
           </div>
 

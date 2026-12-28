@@ -1,5 +1,6 @@
 import { ImageResponse } from "next/og";
 
+import { decodeSlugParam } from "@/lib/keyword-url";
 import { loadOgFonts, ogFontOption } from "@/lib/og-font";
 
 import { OG_SIZE, keywordCard, topFiveCard } from "../../og-card";
@@ -12,7 +13,7 @@ export const dynamic = "force-dynamic";
 
 export default async function Image({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const detail = await loadKeywordDetail(slug);
+  const detail = await loadKeywordDetail(decodeSlugParam(slug));
 
   // 없는 키워드거나 백엔드가 응답하지 않으면 빈 카드 대신 브랜드 카드로 떨어진다.
   const card = detail
