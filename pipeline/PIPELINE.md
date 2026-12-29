@@ -2,20 +2,20 @@
 
 ## 현재 운영 경로
 
-`collect.mjs`와 `rank-popular.mjs`를 분리한다. 외부 스케줄러가 매시 :05에 collect,
-:20에 rank 워크플로를 호출한다. 스케줄러 설정 자체는 이 저장소가 관리하지 않는다.
+`collect.mjs`와 `rank-popular.mjs`를 분리한다. 외부 스케줄러가 3시간마다 :05에 collect,
+:20에 rank 워크플로를 호출하도록 설정한다. 스케줄러 설정 자체는 이 저장소가 관리하지 않는다.
 
 ```text
 collect: X 목록 50개 + 유튜브 인기 제목 20개 + Google Trends RSS 전체 → raw_signals
-rank: 최근 6시간 → 유튜브·RSS Haiku 새 원문 추출 → Haiku 전체 후보 별칭 연결 → 점수 → Top10
+rank: 최근 6시간 → 유튜브·RSS Haiku 새 원문 추출 → Haiku 전체 후보 별칭 연결 → 점수 → Top20
 (--save 시 최신 버킷에 이미 성공·partial 랭킹이 있으면 Claude 호출 없이 `::warning`으로 건너뜀 — 버킷당 랭킹 1회, #91)
 ```
 
 ### 수집
 
-- X: `GET https://api.twitterapi.io/twitter/trends?woeid=23424868&count=50` 1회.
-  `TWITTERAPI_IO_KEY`가 필요하다. 본문 조회·재시도·미러 폴백은 없다.
-  제공자 문서상 반환된 트렌드 수 기준 과금이다.
+- X: `GET https://api.x.com/2/trends/by/woeid/23424868?max_trends=50` 1회.
+  `X_BEARER_TOKEN`과 X API 크레딧이 필요하다. 본문 조회·재시도·미러 폴백은 없다.
+  공식 요금표 기준 요청당 $0.01이다. [API 문서](https://docs.x.com/x-api/trends/get-trends-by-woeid) · [요금표](https://docs.x.com/x-api/getting-started/pricing)
 - 유튜브: `videos?chart=mostPopular&regionCode=KR&maxResults=20` 1회.
   분야별 목록과 댓글은 수집하지 않는다. `YOUTUBE_API_KEY`가 필요하다.
 - Google: 한국 급상승 RSS 1회. 검색어·순위·검색량·관련 뉴스 제목을 보존한다.
@@ -23,17 +23,18 @@ rank: 최근 6시간 → 유튜브·RSS Haiku 새 원문 추출 → Haiku 전체
 - 수집은 Gemini를 호출하지 않는다. 한 소스 실패(오류·0건) 시 나머지를 저장하고 partial로 기록한 뒤 exit 1로 끝내 Actions를 실패로 표시한다(#84).
 - 원문 해시는 소스·영상 ID·제목·관련 뉴스 제목으로 계산한다. 조회수·순위 변화만으로 재추출하지 않는다.
 
-#### X 트렌드 목록의 성격 (2026-11-29 확인)
+#### X 트렌드 목록의 성격
 
-- 선정·순위 기준은 비공개다. twitterapi.io 문서는 `rank`가 "1 = 1위"라는 것만, X 공식 API 문서는
-  "실시간 현재 트렌드"라는 것만 적는다. twitterapi.io는 X와 제휴하지 않은 제3자 서비스다.
+- 공식 API는 항목별 `rank`를 제공하지 않는다. 기존 점수식의 `rank`에는 배열 위치(1부터)를 사용한다.
+  배열 위치와 X 화면 순위의 일치 여부는 문서에 명시돼 있지 않다.
+  `tweet_count`는 최근 24시간 일치 게시물 수이며, 반환된 경우 `meta.tweetCount`에 저장한다.
 - X 도움말([트렌드 FAQ](https://help.x.com/ko/using-x/x-trending-faqs))이 밝힌 범위:
   - 하루 단위 총량이 아니라 지금 급부상하는 주제를 고른다. 트윗 수는 순위 요소 중 하나일 뿐이다.
   - 지역(WOEID)을 지정한 트렌드는 개인화되지 않은, 그 지역 사람들 사이의 인기 주제다.
   - 같은 주제의 트렌드·해시태그는 하나로 묶여 대표 이름 하나로 나온다(`#MondayMotivation`·`#MotivationMonday`).
   - 운영원칙 위반·욕설·성인물·피해자/비공인 미성년자 개인정보 관련 트렌드는 X가 걸러 낸다.
   - 앱은 트렌드에 카테고리(정치·음악·엔터테인먼트, 트윗 내용으로 자동 선택)·대략적 트윗 수·설명을 붙인다.
-    API 문서에는 이 맥락 필드가 없고, `xtrends.mjs`도 `name`·`rank`만 저장한다.
+    공식 지역별 API는 트렌드 이름과 게시물 수를 제공한다.
 - `#` 유무: 둘 다 사용자가 글에 쓴 말에서 나온 트렌드이고, 차이는 `#`을 붙여 썼느냐뿐이다.
   X는 둘을 다르게 뽑거나 다르게 순위를 매긴다고 밝히지 않았다. "해시태그는 팬덤 캠페인처럼
   조직적으로 단 것이 많다"는 표본 관찰에서 나온 추정이며 확인된 사실이 아니다.
@@ -70,14 +71,16 @@ Claude Messages API의 JSON Schema 출력으로 요청하며 입력 ID 누락·�
 
 | 소스 | 점수 |
 |---|---|
-| X | 시간별 `max(0, 51 - 순위)`의 합 / 창 길이 |
-| Google | 시간별 `max(0, 51 - 순위)`의 합 / 창 길이 × 0.5 (최대 25점) |
+| X | 수집 회차별 `max(0, 51 - 순위)`의 합 / 창 안 X 수집 회차 수 (최대 50점) |
+| Google | 수집 회차별 `max(0, 51 - 순위)`의 합 / 창 안 Google 수집 회차 수 × 0.5 (최대 25점) |
 | 유튜브 | 독립 채널당 10점, 최대 50점 |
 
-같은 시간의 여러 별칭은 가장 높은 순위 하나만 반영한다. 미관측 시간은 0점이다.
+같은 회차의 여러 별칭은 가장 높은 순위 하나만 반영한다. 수집된 회차에 순위가 없으면 그 회차는 0점이다.
+수집하지 않은 시간은 나누는 값에 넣지 않는다. 시간으로 나누면 수집 주기가 길수록 점수가 줄어든다
+(3시간 주기·6시간 창에서 계속 1위가 16.7점). 회차 수는 소스별로 따로 세므로 한 소스의 수집 실패가 다른 소스 점수를 바꾸지 않는다.
 유튜브는 반복 버킷·같은 채널을 중복 가산하지 않는다. 채널 ID가 없으면 영상 ID로 구분한다.
 소스 점수가 양수인 소스 2개는 10점, 3개는 20점을 추가한다.
-교차 소스는 필수 조건이 아니며 단독 후보도 Top10에 들어갈 수 있다.
+교차 소스는 필수 조건이 아니며 단독 후보도 Top20에 들어갈 수 있다.
 검색량·조회수는 저장하지만 현재 초기 점수에는 사용하지 않는다.
 
 ### 실행과 기록
@@ -88,8 +91,8 @@ Claude Messages API의 JSON Schema 출력으로 요청하며 입력 ID 누락·�
 - `node --env-file=.env.local pipeline/experiments/preview-current.mjs`: 현재 한 회차를 수집해
   DB 저장 없이 실행한다. `/tmp/trenddrop-138-preview/report.json`에 실제 입력·응답·점수를 기록한다.
   이 실험은 1시간 창으로 계산한다. `--replay`는 저장된 수집 데이터를 재사용하고 Claude만 다시 호출한다.
-- `HOURS` 기본 6, `TOP_N` 기본 10. `--general`, `--culture`, `--no-review`는 지원하지 않는다.
-- Actions collect에 `TWITTERAPI_IO_KEY`, `YOUTUBE_API_KEY`, `DATABASE_URL`, rank에
+- `HOURS` 기본 6, `TOP_N` 기본 20. `--general`, `--culture`, `--no-review`는 지원하지 않는다.
+- Actions collect에 `X_BEARER_TOKEN`, `YOUTUBE_API_KEY`, `DATABASE_URL`, rank에
   `ANTHROPIC_API_KEY`, `DATABASE_URL` 시크릿이 필요하다.
 - 테이블은 기존 `raw_signals`, `text_extractions`, `collection_runs`, `trend_snapshots`를 사용한다.
   스키마 변경은 없다. 이전 원문·순위·소스 레코드는 삭제하지 않는다.
@@ -117,7 +120,7 @@ flowchart TD
     D --> E["코드: 근거·발견 점수·후보 60개"]
     E --> F["Flash: 근거 기반 통합 편집"]
     F --> G["코드: 선택 근거 재집계·분야 조정"]
-    G --> H["Top10·실행 로그 저장"]
+    G --> H["Top20·실행 로그 저장"]
 ```
 
 | 단계 | 실행 주체 | 입력 → 출력 |
@@ -133,7 +136,7 @@ flowchart TD
 | 다양성 | 코드 | 발견 점수·분야 → 최대 10개 |
 | 저장 | 코드 | 순위·원문 근거·실행 상태 → Postgres |
 
-수집과 랭킹은 별도 실행이다. 워크플로는 외부 스케줄러가 매시 :05에 수집, :20에 랭킹을 호출하도록 구성돼 있다. GitHub `workflow_dispatch`를 사용하며 같은 시각에 병렬 실행해 반쪽 데이터를 읽지 않도록 간격을 둔다. 외부 스케줄러의 실제 운영 상태는 별도 실행 기록으로 확인한다.
+수집과 랭킹은 별도 실행이다. 외부 스케줄러가 GitHub `workflow_dispatch`로 수집을 호출하고 15분 뒤에 랭킹을 호출한다. 실제 주기와 활성화 상태는 cron-job.org에서 확인한다.
 
 ## 1. 수집
 
@@ -468,7 +471,7 @@ DISCOVERY_EXTRACT_MODELS=gemini-3.8-flash node --env-file=.env.local pipeline/ra
 node --test pipeline/*.test.mjs
 ```
 
-필수 환경 변수는 수집의 DATABASE_URL·YOUTUBE_API_KEY, 랭킹의 DATABASE_URL·GEMINI_API_KEY다. 유튜브 REGION_CODE 기본값은 KR다. HOURS 기본 6, TOP_N 기본 10이다. 환경 파일·키·연결 문자열은 커밋하지 않는다.
+필수 환경 변수는 수집의 DATABASE_URL·YOUTUBE_API_KEY, 랭킹의 DATABASE_URL·GEMINI_API_KEY다. 유튜브 REGION_CODE 기본값은 KR다. HOURS 기본 6, TOP_N 기본 20이다. 환경 파일·키·연결 문자열은 커밋하지 않는다.
 
 ### 무료 한도를 보존하는 오프라인 편집 테스트
 
@@ -603,8 +606,8 @@ npm run db:migrate    # 4) → 안 돌린 것만 DB에 적용 + __drizzle_migrat
 ### 8-3. GitHub Actions
 
 ```
-.github/workflows/collect.yml   매시간 :05      ← cron-job.org가 호출
-.github/workflows/rank.yml      매시간 :20      ← cron-job.org가 호출
+.github/workflows/collect.yml   5 */3 * * *     ← cron-job.org가 호출
+.github/workflows/rank.yml      20 */3 * * *    ← cron-job.org가 호출
 ```
 
 **시계는 GitHub 밖에 있다.** 두 워크플로 모두 트리거가 `workflow_dispatch` 하나뿐이고,
@@ -642,7 +645,7 @@ best-effort라 혼잡하면 지연되고 **밀린 회차는 소급 없이 버려
 | 항목    | collect                                                                                     | rank                    |
 | ------- | ------------------------------------------------------------------------------------------- | ----------------------- |
 | URL     | `POST https://api.github.com/repos/trend-drop-team/TrendDrop/actions/workflows/collect.yml/dispatches` | 〃 `rank.yml/dispatches` |
-| 주기    | 매시간 :05                                                                                  | 매시간 :20 (2026-10-14까지 2시간마다) |
+| 주기    | 3시간마다 :05 (`5 */3 * * *`)                                                               | 3시간마다 :20 (`20 */3 * * *`)       |
 | Body    | `{"ref":"master"}`                                                                          | 〃                      |
 
 공통 헤더:

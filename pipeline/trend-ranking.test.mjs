@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { extractNew, candidatesOf, groundedIssue, linkCandidates, scoreCandidates, rankSkipReason } from "./trend-ranking.mjs";
+import { extractNew, candidatesOf, groundedIssue, linkCandidates, scoreCandidates, snapshotCounts, rankSkipReason } from "./trend-ranking.mjs";
 import { ISSUE_CATEGORIES } from "./issue-prompt.mjs";
 const row = (site, text, rank = 1, bucket = 12, channel = "ch") => ({ site, kind: "title", text, textHash: `${site}:${text}:${channel}`, bucketAt: `2026-11-24T${bucket}:00:00.000Z`, videoId: site === "youtube" ? `${text}:${channel}` : null, meta: { rank, channelId: channel } });
 const cacheFor = (rows) => new Map(rows.filter((r) => r.site !== "xtrends").map((r) => [r.textHash, { keywords: [{ name: r.text, category: "작품·콘텐츠" }] }]));
@@ -22,7 +22,7 @@ test("실제 흐름: X 추출 생략, 다른 소스 추출 1회, 별칭 연결 1
   assert.ok(!calls[0].user.includes("X트렌드"));
   const candidates = candidatesOf(rows, cache);
   const links = await linkCandidates(candidates, { generate });
-  const ranked = scoreCandidates(candidates, links.groups, { windowHours: 1 });
+  const ranked = scoreCandidates(candidates, links.groups);
   assert.equal(calls.length, 2);
   assert.equal(ranked.length, 1);
   assert.equal(ranked[0].score, 105);
@@ -32,15 +32,41 @@ test("실제 흐름: X 추출 생략, 다른 소스 추출 1회, 별칭 연결 1
 
 test("댓글과 커뮤니티 제외, X 단독·유튜브 단독·Google 단독 후보도 진입", () => {
   const rows = [row("xtrends", "X단독"), row("youtube", "영상단독"), row("gtrends", "검색단독"), row("dcbest", "제외"), { ...row("youtube", "댓글"), kind: "comment" }];
-  const ranked = scoreCandidates(candidatesOf(rows, cacheFor(rows)), [], { windowHours: 1 });
+  const ranked = scoreCandidates(candidatesOf(rows, cacheFor(rows)), []);
   assert.deepEqual(new Set(ranked.map((c) => c.term)), new Set(["X단독", "영상단독", "검색단독"]));
 });
 
-test("반복 버킷·동일 채널·별칭은 중복 점수가 없고 누락 시간은 0점", () => {
-  const rows = [row("xtrends", "#새밈"), row("xtrends", "새 밈"), row("youtube", "새 밈"), row("youtube", "새 밈", 1, 13)];
-  const ranked = scoreCandidates(candidatesOf(rows, cacheFor(rows)), [], { windowHours: 6 });
-  assert.equal(ranked.length, 1);
-  assert.equal(ranked[0].score, 50 / 6 + 10 + 10);
+test("반복 버킷·동일 채널·별칭은 중복 점수가 없고 수집됐지만 순위에 없던 회차는 0점", () => {
+  const rows = [row("xtrends", "#새밈"), row("xtrends", "새 밈"), row("youtube", "새 밈"), row("youtube", "새 밈", 1, 13), row("xtrends", "다른 말", 1, 13)];
+  const ranked = scoreCandidates(candidatesOf(rows, cacheFor(rows)), []);
+  const meme = ranked.find((c) => c.term === "새 밈");
+  assert.equal(meme.score, 50 / 2 + 10 + 10);
+});
+
+test("수집 주기가 3시간이어도 계속 1위면 X 50점·Google 25점 (수집하지 않은 시간은 0점이 아니다)", () => {
+  const rows = [row("xtrends", "계속1위", 1, 12), row("xtrends", "계속1위", 1, 15), row("gtrends", "검색1위", 1, 12), row("gtrends", "검색1위", 1, 15)];
+  const ranked = scoreCandidates(candidatesOf(rows, cacheFor(rows)), []);
+  assert.deepEqual(ranked.map((c) => [c.term, c.score]), [["계속1위", 50], ["검색1위", 25]]);
+});
+
+test("X 수집이 빠진 회차는 X 평균에서 제외하고 Google 회차 수와 따로 센다", () => {
+  const rows = [row("xtrends", "X만", 1, 15), row("gtrends", "검색어", 1, 12), row("gtrends", "검색어", 1, 15)];
+  const ranked = scoreCandidates(candidatesOf(rows, cacheFor(rows)), []);
+  assert.deepEqual(ranked.map((c) => [c.term, c.score]), [["X만", 50], ["검색어", 25]]);
+});
+
+test("추출이 밀려 후보가 없는 회차도 수집 회차로 세어 이전 회차 순위가 만점이 되지 않는다", () => {
+  const rows = [row("gtrends", "이전1위", 1, 12), row("gtrends", "아직 추출 전", 1, 15)];
+  const cache = cacheFor([rows[0]]);
+  const ranked = scoreCandidates(candidatesOf(rows, cache), [], { snapshots: snapshotCounts(rows) });
+  assert.deepEqual(ranked.map((c) => [c.term, c.score]), [["이전1위", 12.5]]);
+});
+
+test("기본 저장 개수는 20개다", () => {
+  const rows = Array.from({ length: 25 }, (_, i) => row("xtrends", `말${i}`, i + 1));
+  const ranked = scoreCandidates(candidatesOf(rows, new Map()), []);
+  assert.equal(ranked.length, 20);
+  assert.equal(ranked.at(-1).term, "말19");
 });
 
 test("신규 원문 51개도 1회만 추출하고 초과분은 다음 실행에서 처리", async () => {
@@ -91,20 +117,20 @@ test("버린 그룹의 후보는 합쳐지지 않고 각자 점수를 받는다"
   const rows = [row("xtrends", "가", 1), row("xtrends", "나", 2), row("xtrends", "다", 3)];
   const candidates = candidatesOf(rows, new Map());
   const links = await linkCandidates(candidates, { generate: async () => ({ groups: [[1, 2], [2, 3]] }) });
-  assert.deepEqual(scoreCandidates(candidates, links.groups, { windowHours: 1 }).map((c) => c.term), ["가", "나", "다"]);
+  assert.deepEqual(scoreCandidates(candidates, links.groups).map((c) => c.term), ["가", "나", "다"]);
 });
 
 
 test("Google 1위는 X 1위의 절반이며 추출된 이름의 해시태그 기호는 표시에서 뗀다", () => {
   const rows = [row("xtrends", "X트렌드"), row("gtrends", "검색어"), row("youtube", "#챌린지", 1, 12, "ch1")];
-  const ranked = scoreCandidates(candidatesOf(rows, cacheFor(rows)), [], { windowHours: 1 });
+  const ranked = scoreCandidates(candidatesOf(rows, cacheFor(rows)), []);
   assert.deepEqual(ranked.map((c) => [c.term, c.score]), [["X트렌드", 50], ["검색어", 25], ["챌린지", 10]]);
 });
 
 test("X 해시태그 트렌드는 후보에서 빠지고 원문은 바뀌지 않는다", () => {
   const rows = [row("xtrends", "#운학이_생일", 1), row("xtrends", " #앞공백", 2), row("xtrends", "＃전각", 3),
     row("xtrends", "산타 카리나", 4), row("xtrends", "카리나 #1", 5), row("gtrends", "#검색어", 1)];
-  const ranked = scoreCandidates(candidatesOf(rows, cacheFor(rows)), [], { windowHours: 1 });
+  const ranked = scoreCandidates(candidatesOf(rows, cacheFor(rows)), []);
   assert.deepEqual(ranked.map((c) => c.term), ["산타 카리나", "카리나 #1", "검색어"]);
   assert.equal(rows[0].text, "#운학이_생일");
 });
@@ -153,7 +179,7 @@ test("candidatesOf: issue는 가장 최근 버킷의 비어 있지 않은 값이
   const cache = new Map(rows.map((r) => [r.textHash, { keywords: [{ name: "A", category: "인물", issue: issues[`A:${r.meta.channelId}`] }] }]));
   const [candidate] = candidatesOf(rows, cache);
   assert.equal(candidate.issue, "신곡 컴백 무대");
-  assert.equal(scoreCandidates([candidate], [], { windowHours: 1 })[0].issue, "신곡 컴백 무대");
+  assert.equal(scoreCandidates([candidate], [])[0].issue, "신곡 컴백 무대");
 });
 
 test("scoreCandidates: 별칭 병합 시 가장 최근 버킷의 issue를 유지한다", () => {
@@ -163,15 +189,15 @@ test("scoreCandidates: 별칭 병합 시 가장 최근 버킷의 issue를 유지
     [rows[1].textHash, { keywords: [{ name: "B", category: "인물", issue: "최근 이슈 내용" }] }],
   ]);
   const candidates = candidatesOf(rows, cache);
-  assert.equal(scoreCandidates(candidates, [[1, 2]], { windowHours: 1 })[0].issue, "최근 이슈 내용");
-  assert.equal(scoreCandidates(candidates, [[2, 1]], { windowHours: 1 })[0].issue, "최근 이슈 내용");
+  assert.equal(scoreCandidates(candidates, [[1, 2]])[0].issue, "최근 이슈 내용");
+  assert.equal(scoreCandidates(candidates, [[2, 1]])[0].issue, "최근 이슈 내용");
 });
 
 test("X 단독 후보는 issue가 null", () => {
   const rows = [row("xtrends", "두쫀쿠")];
   const [candidate] = candidatesOf(rows, new Map());
   assert.equal(candidate.issue, null);
-  assert.equal(scoreCandidates([candidate], [], { windowHours: 1 })[0].issue, null);
+  assert.equal(scoreCandidates([candidate], [])[0].issue, null);
 });
 
 test("원문에 없는 issue는 버리고 원문에 적힌 issue만 남긴다", () => {

@@ -132,7 +132,23 @@ export async function linkCandidates(candidates, { generate = generateJson, mode
   return { ...validateLinks(result, candidates), requests: 1, model };
 }
 
-export function scoreCandidates(candidates, groups, { windowHours = 6, topN = 10 } = {}) {
+export const DEFAULT_TOP_N = 20;
+
+/** 소스별로 창 안에서 실제 수집된 회차 수. 후보가 아니라 원문에서 센다 — 추출이 다음 실행으로 밀린 회차도 수집된 회차다. */
+export function snapshotCounts(rows) {
+  const buckets = { xtrends: new Set(), gtrends: new Set() };
+  for (const row of rows) buckets[row.site]?.add(row.bucketAt);
+  return { xtrends: buckets.xtrends.size, gtrends: buckets.gtrends.size };
+}
+
+/**
+ * X·Google 점수는 창 길이(시간)가 아니라 그 소스가 창 안에서 실제로 수집된 회차 수로 나눈다.
+ * 시간으로 나누면 수집하지 않은 시간이 "순위 밖(0점)"으로 계산돼 수집 주기가 길수록 점수가 줄어든다
+ * (3시간 주기·6시간 창이면 계속 1위여도 100/6점).
+ * snapshots를 생략하면 후보의 관측에서 세는데, 후보가 되지 못한 회차가 빠지므로 원문이 있는 호출부는 snapshotCounts(rows)를 넘긴다.
+ */
+export function scoreCandidates(candidates, groups, { topN = DEFAULT_TOP_N, snapshots = snapshotCounts(candidates.flatMap((c) => c.observations)) } = {}) {
+  const average = (points, site) => [...points.values()].reduce((a, b) => a + b, 0) / Math.max(snapshots[site], 1);
   const byId = new Map(candidates.map((c) => [c.id, { ...c, observations: [...c.observations] }]));
   for (const group of groups) {
     const target = byId.get(group[0]);
@@ -148,7 +164,7 @@ export function scoreCandidates(candidates, groups, { windowHours = 6, topN = 10
     }
   }
   const ranked = [...byId.values()].map((candidate) => {
-    const hourly = { xtrends: new Map(), gtrends: new Map() };
+    const points = { xtrends: new Map(), gtrends: new Map() };
     const channels = new Set();
     const mentions = new Set();
     for (const row of candidate.observations) {
@@ -156,14 +172,14 @@ export function scoreCandidates(candidates, groups, { windowHours = 6, topN = 10
       if (row.site === "youtube") channels.add(row.meta?.channelId || row.videoId || row.textHash);
       else {
         const rank = Number(row.meta?.rank);
-        const points = Number.isInteger(rank) && rank > 0 ? Math.max(0, 51 - rank) : 0;
-        hourly[row.site].set(row.bucketAt, Math.max(hourly[row.site].get(row.bucketAt) ?? 0, points));
+        const rankPoints = Number.isInteger(rank) && rank > 0 ? Math.max(0, 51 - rank) : 0;
+        points[row.site].set(row.bucketAt, Math.max(points[row.site].get(row.bucketAt) ?? 0, rankPoints));
       }
     }
     const values = {
-      xtrends: [...hourly.xtrends.values()].reduce((a, b) => a + b, 0) / windowHours,
+      xtrends: average(points.xtrends, "xtrends"),
       youtube: Math.min(50, channels.size * 10),
-      gtrends: [...hourly.gtrends.values()].reduce((a, b) => a + b, 0) / windowHours * 0.5,
+      gtrends: average(points.gtrends, "gtrends") * 0.5,
     };
     const sources = Object.entries(values).filter(([, value]) => value > 0)
       .map(([source, weightSum]) => ({ source, weightSum })).sort((a, b) => b.weightSum - a.weightSum);

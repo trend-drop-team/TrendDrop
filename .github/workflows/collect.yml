@@ -1,17 +1,17 @@
-# 매시간 X 트렌드·유튜브 제목 20개·Google RSS를 raw_signals에 쌓는다.
+# 3시간마다 X 트렌드·유튜브 제목 20개·Google RSS를 raw_signals에 쌓도록 외부에서 호출한다.
 # 로컬 launchd(com.trendrising.hourly)가 하던 일을 그대로 넘겨받는 자리다.
 #
 # ★ 이 워크플로는 LLM(Gemini API)을 쓰지 않는다. LLM 호출은 rank.yml에 있다.
-#   그래서 매시간 돌려도 LLM 한도를 쓰지 않고, 대신 버킷 해상도를 지킬 수 있다.
+#   수집 주기를 바꿔도 LLM 한도는 수집에 쓰이지 않는다.
 #   수집을 거르면 그 시간대의 글은 이미 사라져서 나중에 복구할 방법이 없다.
-#   (반대로 rank는 원문만 있으면 언제든 다시 계산된다 — rank.yml은 수집 15분 뒤 매시간)
+#   (반대로 rank는 원문만 있으면 언제든 다시 계산된다 — rank.yml은 수집 15분 뒤 실행)
 #
 # 문서: pipeline/PIPELINE.md 8-3
 
 name: collect (hourly)
 
 on:
-  # 유일한 트리거다. 외부 스케줄러(cron-job.org)가 매시 :05에
+  # 유일한 트리거다. 외부 스케줄러(cron-job.org)가 3시간마다 :05에
   # workflow_dispatch API를 호출해서 이 워크플로를 실행한다.
   # 이 방식은 사람이 "Run workflow" 버튼을 누른 것과 같은 취급이라
   # 혼잡 큐에 서지 않고 즉시 실행된다.
@@ -73,7 +73,7 @@ jobs:
           # 매시간 프로세스 하나뿐이라 pooled가 필요 없다.
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
-          TWITTERAPI_IO_KEY: ${{ secrets.TWITTERAPI_IO_KEY }}
+          X_BEARER_TOKEN: ${{ secrets.X_BEARER_TOKEN }}
           # 민감값이 아니라 secrets로 두지 않았다.
           REGION_CODE: KR
           # ★ GEMINI_API_KEY를 일부러 주지 않는다.
